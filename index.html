@@ -1,14 +1,19 @@
+```html
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#f5f8fc">
   <title>SYNORA | School Ecosystem</title>
+
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+
   <link rel="stylesheet" href="style.css">
 </head>
+
 <body>
 
 <div class="ambient-bg" aria-hidden="true">
@@ -22,9 +27,11 @@
   🌙 Dark Mode
 </button>
 
-<!-- AUTHENTICATION -->
+<!-- ================= AUTHENTICATION ================= -->
+
 <div id="authScreen" class="auth-screen">
   <section class="auth-card">
+
     <div class="auth-brand">
       <div class="brand-logo">
         <span>S</span>
@@ -40,6 +47,7 @@
     </div>
 
     <!-- LOGIN -->
+
     <form id="loginForm" class="auth-form">
       <h2>Welcome Back</h2>
 
@@ -57,11 +65,14 @@
 
       <button class="primary-btn btn-glow" type="submit">
         <span>Sign In to SYNORA</span>
-        <svg class="btn-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 5l7 7-7 7"/></svg>
+        <svg class="btn-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M5 12h14M13 5l7 7-7 7"/>
+        </svg>
       </button>
     </form>
 
     <!-- REGISTER -->
+
     <form id="registerForm" class="auth-form hidden">
       <h2>Create Your Account</h2>
 
@@ -95,7 +106,23 @@
         </select>
       </div>
 
-      <!-- Admin code appears only when Admin is selected -->
+      <div id="studentDetailsBox">
+        <div class="field">
+          <label for="registerClass">Class</label>
+          <input id="registerClass" type="text" placeholder="e.g. 9">
+        </div>
+
+        <div class="field">
+          <label for="registerSection">Section</label>
+          <input id="registerSection" type="text" placeholder="e.g. E">
+        </div>
+
+        <div class="field">
+          <label for="registerRoll">Roll Number</label>
+          <input id="registerRoll" type="text" placeholder="e.g. 01">
+        </div>
+      </div>
+
       <div id="adminCodeBox" class="admin-code-box hidden">
         <label for="adminCode">Admin Access Code</label>
         <input id="adminCode" type="password" placeholder="Enter admin access code">
@@ -106,44 +133,60 @@
 
       <button class="primary-btn btn-glow" type="submit">
         <span>Create Account</span>
-        <svg class="btn-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 5l7 7-7 7"/></svg>
+        <svg class="btn-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M5 12h14M13 5l7 7-7 7"/>
+        </svg>
       </button>
     </form>
 
     <p class="auth-note">
       Create your personal SYNORA account to access your school dashboard.
     </p>
+
   </section>
 </div>
 
-<!-- MAIN APPLICATION -->
+<!-- ================= MAIN APPLICATION ================= -->
+
 <div id="app" class="app hidden">
 
   <header class="topbar">
+
     <div class="brand">
       <button id="mobileMenuBtn" class="mobile-menu-btn" type="button" aria-label="Toggle navigation menu" aria-expanded="false">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12h18M3 6h18M3 18h18"/></svg>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M3 12h18M3 6h18M3 18h18"/>
+        </svg>
       </button>
+
       <div class="brand-small">S</div>
+
       <div>
         <h2>SYNORA</h2>
         <small>School Ecosystem</small>
       </div>
-      <span class="live-pill"><span class="pulse-dot"></span>Campus Live</span>
+
+      <span class="live-pill">
+        <span class="pulse-dot"></span>
+        Campus Live
+      </span>
     </div>
 
     <div class="top-right">
       <span id="welcomeText" class="welcome-pill"></span>
     </div>
+
   </header>
 
   <div class="app-layout">
 
-    <!-- SIDEBAR -->
+    <!-- ================= SIDEBAR ================= -->
+
     <aside class="sidebar">
 
       <div class="user-info">
         <div class="avatar" id="userAvatar">S</div>
+
         <div class="user-meta">
           <strong id="sidebarName">Student</strong>
           <small id="sidebarRole">Student</small>
@@ -151,76 +194,110 @@
       </div>
 
       <nav aria-label="Primary navigation">
+
         <button class="nav-btn active" data-page="dashboard" type="button">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="2"/><rect x="14" y="3" width="7" height="5" rx="2"/><rect x="14" y="12" width="7" height="9" rx="2"/><rect x="3" y="16" width="7" height="5" rx="2"/></svg>
-          <span>Dashboard</span>
+          <span>📊</span><span>Dashboard</span>
         </button>
+
         <button class="nav-btn" data-page="complaints" type="button">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8M10 9H8"/></svg>
-          <span>Complaints</span>
+          <span>🔴</span><span>Campus Issues</span>
         </button>
+
+        <button class="nav-btn" data-page="suggestions" type="button">
+          <span>💡</span><span>Student Suggestions</span>
+        </button>
+
+        <button class="nav-btn" data-page="achievements" type="button">
+          <span>🏆</span><span>Achievements</span>
+        </button>
+
+        <button class="nav-btn" data-page="timetable" type="button">
+          <span>📅</span><span>Smart Timetable</span>
+        </button>
+
         <button class="nav-btn" data-page="lost" type="button">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-          <span>Lost &amp; Found</span>
+          <span>🔎</span><span>Lost &amp; Found</span>
         </button>
+
         <button class="nav-btn" data-page="announcements" type="button">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></svg>
-          <span>Announcements</span>
+          <span>📢</span><span>Announcements</span>
         </button>
+
         <button class="nav-btn" data-page="resources" type="button">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>
-          <span>Resources</span>
+          <span>📚</span><span>Resources</span>
         </button>
+
         <button class="nav-btn" data-page="clubs" type="button">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-          <span>Clubs &amp; Events</span>
+          <span>👥</span><span>Clubs &amp; Events</span>
         </button>
+
         <button class="nav-btn" data-page="assistant" type="button">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l1.9 4.5L18.5 9l-4.6 1.5L12 15l-1.9-4.5L5.5 9l4.6-1.5L12 3z"/><path d="M5 18l.9 2.1L8 21l-2.1.9L5 24l-.9-2.1L2 21l2.1-.9L5 18z"/></svg>
-          <span>SYNORA AI</span>
+          <span>✦</span><span>SYNORA AI</span>
         </button>
+
         <button class="nav-btn admin-only hidden" data-page="admin" type="button">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-          <span>Admin Panel</span>
+          <span>⚙️</span><span>Admin Panel</span>
         </button>
+
       </nav>
 
       <div class="sidebar-bottom">
         <button id="logoutBtn" class="logout-btn" type="button">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg>
-          <span>Logout</span>
+          <span>↪</span><span>Logout</span>
         </button>
       </div>
 
     </aside>
 
-    <!-- MAIN CONTENT -->
+    <!-- ================= MAIN CONTENT ================= -->
+
     <main class="main-content">
 
+      <!-- DASHBOARD -->
+
       <section id="dashboard" class="page active">
+
         <div class="page-heading">
-          <p class="eyebrow">WELCOME TO YOUR ECOSYSTEM</p>
+          <p class="eyebrow">SCHOOL OVERVIEW</p>
           <h1 id="dashboardGreeting">Dashboard</h1>
-          <p>Everything you need for a better school experience.</p>
+          <p>Your school activities, updates and progress in one place.</p>
         </div>
 
+        <!-- HERO -->
+
         <div class="hero-panel">
+
           <div class="hero-copy">
             <p class="eyebrow">DISCOVER. CONNECT. GROW.</p>
             <h2>Welcome to SYNORA</h2>
-            <p>A smarter and more connected school community—track campus updates, voice ideas, and explore opportunities.</p>
+
+            <p>
+              Your digital school companion. Stay updated,
+              share ideas and explore opportunities.
+            </p>
+
             <div class="hero-actions">
-              <button type="button" class="hero-btn-primary" data-jump="assistant">Ask SYNORA AI</button>
-              <button type="button" class="hero-btn-ghost" data-jump="complaints">Submit Feedback</button>
+              <button type="button" class="hero-btn-primary" data-jump="assistant">
+                Ask SYNORA AI
+              </button>
+
+              <button type="button" class="hero-btn-ghost" data-jump="complaints">
+                Report an Issue
+              </button>
             </div>
           </div>
+
           <div class="hero-visual" aria-hidden="true">
             <div class="hero-ring"></div>
             <div class="hero-symbol">✦</div>
           </div>
+
         </div>
 
+        <!-- KPI CARDS -->
+
         <div class="stats-grid">
+
           <article class="stat-card stat-indigo">
             <div class="stat-icon">📋</div>
             <p>Total Complaints</p>
@@ -244,37 +321,198 @@
             <p>School Events</p>
             <h2 id="totalEvents">0</h2>
           </article>
+
         </div>
+        <!-- SYNORA ANALYTICS -->
+<section class="analytics-section">
+  <div class="section-heading">
+    <div>
+      <span class="eyebrow">SYNORA INTELLIGENCE</span>
+      <h2>Campus Analytics</h2>
+      <p>Insights from school activities and participation.</p>
+    </div>
+  </div>
+
+  <div class="analytics-grid">
+
+    <article class="analytics-card">
+      <h3>Complaints Overview</h3>
+      <p class="analytics-subtitle">Complaints grouped by status</p>
+      <div id="complaintAnalytics" class="chart-content"></div>
+    </article>
+
+    <article class="analytics-card">
+      <h3>Activity Overview</h3>
+      <p class="analytics-subtitle">Current campus activity records</p>
+      <div id="activityAnalytics" class="chart-content"></div>
+    </article>
+
+    <article class="analytics-card house-analytics-card">
+      <h3>House-wise Participation</h3>
+      <p class="analytics-subtitle">Activity records linked to each house</p>
+      <div id="houseAnalytics" class="chart-content"></div>
+    </article>
+
+  </div>
+</section>
+
+        <!-- MY ACTIVITY -->
+
+        <div class="content-card">
+
+          <div class="card-header">
+            <h2>My School Activity</h2>
+            <span class="module-tag">Personal Overview</span>
+          </div>
+
+          <div class="stats-grid">
+
+            <article class="stat-card">
+              <div class="stat-icon">📝</div>
+              <p>My Complaints</p>
+              <h2 id="myComplaintCount">0</h2>
+            </article>
+
+            <article class="stat-card">
+              <div class="stat-icon">👥</div>
+              <p>Clubs Joined</p>
+              <h2 id="myClubCount">0</h2>
+            </article>
+
+          </div>
+
+        </div>
+
+        
+
+          
+
+        <!-- RECENT COMPLAINTS -->
+
+        <div class="content-card">
+          <div class="card-header">
+            <h2>My Recent Complaints</h2>
+            <button type="button" class="link-btn" data-jump="complaints">
+              View all →
+            </button>
+          </div>
+
+          <div id="dashboardMyComplaints">
+            <p>Your submitted complaints will appear here.</p>
+          </div>
+        </div>
+
+        <!-- ANNOUNCEMENTS -->
 
         <div class="content-card">
           <div class="card-header">
             <h2>Latest Announcements</h2>
-            <button type="button" class="link-btn" data-jump="announcements">View all →</button>
+            <button type="button" class="link-btn" data-jump="announcements">
+              View all →
+            </button>
           </div>
+
           <div id="dashboardAnnouncements"></div>
         </div>
+
+        <!-- UPCOMING EVENTS -->
+
+        <div class="content-card">
+          <div class="card-header">
+            <h2>Upcoming School Events</h2>
+            <button type="button" class="link-btn" data-jump="clubs">
+              Explore events →
+            </button>
+          </div>
+
+          <div id="dashboardUpcomingEvents">
+            <p>No events available yet.</p>
+          </div>
+        </div>
+
       </section>
 
-      <!-- COMPLAINTS -->
+      <!-- CAMPUS ISSUES -->
+
       <section id="complaints" class="page">
+
         <div class="page-heading">
           <p class="eyebrow">CAMPUS VOICE</p>
-          <h1>Complaints &amp; Suggestions</h1>
-          <p>Share an issue or suggestion with the school administration.</p>
+          <h1>Campus Issue Reporting</h1>
+          <p>Report problems around the school so the administration can take action.</p>
         </div>
 
         <div class="content-card">
+          <h2>Report a Campus Issue</h2>
+
           <form id="complaintForm">
+
             <div class="field-row">
               <div class="field">
-                <label for="complaintTitle">Title</label>
-                <input id="complaintTitle" placeholder="Brief summary of the issue" required>
+                <label for="complaintTitle">Issue Title</label>
+                <input id="complaintTitle" placeholder="e.g. Broken classroom fan" required>
               </div>
+
               <div class="field">
                 <label for="complaintCategory">Category</label>
                 <select id="complaintCategory">
                   <option>Infrastructure</option>
+                  <option>Cleanliness</option>
+                  <option>Water &amp; Sanitation</option>
+                  <option>Electricity</option>
+                  <option>Technology</option>
+                  <option>Safety</option>
+                  <option>Other</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="complaintDescription">Issue Description</label>
+              <textarea id="complaintDescription" rows="4" placeholder="Explain the problem and where it happened..." required></textarea>
+            </div>
+
+            <button class="primary-btn" type="submit">Submit Issue</button>
+            <p id="complaintMessage" class="message"></p>
+
+          </form>
+        </div>
+
+        <div class="content-card">
+          <h2>My Reported Issues</h2>
+          <div id="complaintList"></div>
+        </div>
+
+      </section>
+
+      <!-- STUDENT SUGGESTIONS -->
+
+      <section id="suggestions" class="page">
+
+        <div class="page-heading">
+          <p class="eyebrow">STUDENT IDEAS</p>
+          <h1>Student Suggestions</h1>
+          <p>Your ideas can help make our school better.</p>
+        </div>
+
+        <div class="content-card">
+          <h2>Share Your Suggestion</h2>
+
+          <form id="suggestionForm">
+
+            <div class="field-row">
+              <div class="field">
+                <label for="suggestionTitle">Suggestion Title</label>
+                <input id="suggestionTitle" placeholder="Give your idea a title" required>
+              </div>
+
+              <div class="field">
+                <label for="suggestionCategory">Category</label>
+                <select id="suggestionCategory">
+                  <option>School Activities</option>
                   <option>Academics</option>
+                  <option>Library</option>
+                  <option>Sports</option>
                   <option>Cleanliness</option>
                   <option>Technology</option>
                   <option>Other</option>
@@ -283,65 +521,251 @@
             </div>
 
             <div class="field">
-              <label for="complaintDescription">Description</label>
-              <textarea id="complaintDescription" rows="4" placeholder="Describe what happened or what could be improved..." required></textarea>
+              <label for="suggestionDescription">Your Idea</label>
+              <textarea id="suggestionDescription" rows="4" placeholder="Describe your suggestion..." required></textarea>
             </div>
 
-            <button class="primary-btn" type="submit">Submit Complaint</button>
-            <p id="complaintMessage" class="message"></p>
+            <div class="field">
+              <label>
+                <input type="checkbox" id="suggestionAnonymous">
+                Submit anonymously
+              </label>
+              <small>Your name and username will not be stored with an anonymous suggestion.</small>
+            </div>
+
+            <button class="primary-btn" type="submit">Send Suggestion</button>
+            <p id="suggestionMessage" class="message"></p>
+
           </form>
         </div>
 
         <div class="content-card">
-          <h2>Complaint Records</h2>
-          <div id="complaintList"></div>
+          <h2>My Suggestions</h2>
+          <div id="suggestionList"></div>
         </div>
+
       </section>
 
-      <!-- LOST AND FOUND -->
-      <section id="lost" class="page">
+      <!-- ACHIEVEMENTS -->
+
+      <section id="achievements" class="page">
+
         <div class="page-heading">
-          <p class="eyebrow">CAMPUS RECOVERY</p>
-          <h1>Lost &amp; Found</h1>
-          <p>View items reported by the school administration.</p>
+          <p class="eyebrow">STUDENT EXCELLENCE</p>
+          <h1>Achievements &amp; Recognition</h1>
+          <p>Celebrating students, their talents and their accomplishments.</p>
+        </div>
+
+        <div class="content-card">
+          <div class="card-header">
+            <h2>My Achievements 🏆</h2>
+          </div>
+          <div id="achievementList">
+            <p>Your achievements will appear here.</p>
+          </div>
         </div>
 
         <div class="content-card admin-only hidden">
-          <h2>Admin: Publish Lost &amp; Found Item</h2>
+          <h2>Add Student Achievement</h2>
+
+          <form id="achievementForm">
+
+            <div class="field">
+              <label for="achievementStudent">Select Student</label>
+              <input type="text" id="achievementStudent" placeholder="Enter student name" maxlength="60" required>
+            </div>
+
+            <div class="field-row">
+              <div class="field">
+                <label for="achievementTitle">Achievement Title</label>
+                <input id="achievementTitle" placeholder="e.g. First Prize in Science Quiz" maxlength="100" required>
+              </div>
+
+              <div class="field">
+                <label for="achievementCategory">Category</label>
+                <select id="achievementCategory" required>
+                  <option value="Academics">Academics</option>
+                  <option value="Sports">Sports</option>
+                  <option value="Science &amp; Technology">Science &amp; Technology</option>
+                  <option value="Cultural">Cultural</option>
+                  <option value="Leadership">Leadership</option>
+                  <option value="Other">Other</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="achievementDate">Achievement Date</label>
+              <input id="achievementDate" type="date" required>
+            </div>
+
+            <div class="field">
+              <label for="achievementDescription">Description</label>
+              <textarea id="achievementDescription" rows="4" maxlength="500" placeholder="Write a short description..." required></textarea>
+            </div>
+
+            <button class="primary-btn" type="submit">Add Achievement</button>
+            <p id="achievementMessage" class="message"></p>
+
+          </form>
+        </div>
+
+        <div class="content-card admin-only hidden">
+          <h2>Manage All Achievements</h2>
+          <div id="adminAchievementList"></div>
+        </div>
+
+      </section>
+
+      <!-- SMART TIMETABLE -->
+
+      <section id="timetable" class="page">
+
+        <div class="page-heading">
+          <p class="eyebrow">ACADEMIC SCHEDULE</p>
+          <h1>Smart Timetable 📅</h1>
+          <p>Class 9E – Weekly Class Schedule</p>
+        </div>
+
+        <div class="content-card">
+          <div class="card-header">
+            <h2>Class 9E Weekly Timetable</h2>
+          </div>
+
+          <div id="timetableDisplay">
+            <p>Loading timetable...</p>
+          </div>
+
+          <p class="message">📝 Surprise Test: Wednesday and Saturday.</p>
+        </div>
+
+        <div class="content-card admin-only hidden">
+          <h2>Manage Timetable</h2>
+          <p>Add, update or delete subjects for each day and period.</p>
+
+          <form id="timetableForm">
+
+            <div class="field">
+              <label for="timetableDay">Select Day</label>
+              <select id="timetableDay" required>
+                <option value="Monday">Monday</option>
+                <option value="Tuesday">Tuesday</option>
+                <option value="Wednesday">Wednesday</option>
+                <option value="Thursday">Thursday</option>
+                <option value="Friday">Friday</option>
+                <option value="Saturday">Saturday</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label for="timetablePeriod">Select Period</label>
+              <select id="timetablePeriod" required>
+                <option value="0">Period 1</option>
+                <option value="1">Period 2</option>
+                <option value="2">Period 3</option>
+                <option value="3">Period 4</option>
+                <option value="4">Period 5</option>
+                <option value="5">Period 6</option>
+                <option value="6">Period 7</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label for="timetableSubject">Subject Name</label>
+              <input id="timetableSubject" placeholder="Enter subject name" maxlength="50" required>
+            </div>
+
+            <button class="primary-btn" type="submit">Save Subject</button>
+            <p id="timetableMessage" class="message"></p>
+
+          </form>
+        </div>
+
+      </section>
+
+      <!-- LOST AND FOUND -->
+
+      <section id="lost" class="page">
+
+        <div class="page-heading">
+          <p class="eyebrow">CAMPUS RECOVERY</p>
+          <h1>Lost &amp; Found</h1>
+          <p>Report missing or found items and help reunite them with their owners.</p>
+        </div>
+
+        <div class="content-card">
+          <h2>Report an Item</h2>
+          <p>Submit details about an item you have lost or found on campus.</p>
 
           <form id="lostForm">
+
             <div class="field-row">
               <div class="field">
                 <label for="lostTitle">Item Name</label>
-                <input id="lostTitle" placeholder="e.g. Blue Water Bottle" required>
+                <input id="lostTitle" type="text" placeholder="e.g. Blue Water Bottle" maxlength="80" required>
               </div>
+
               <div class="field">
-                <label for="lostStatus">Post Type</label>
-                <select id="lostStatus">
-                  <option>Lost</option>
-                  <option>Found</option>
+                <label for="lostStatus">Report Type</label>
+                <select id="lostStatus" required>
+                  <option value="Lost">I Lost an Item</option>
+                  <option value="Found">I Found an Item</option>
                 </select>
               </div>
             </div>
 
             <div class="field">
               <label for="lostDescription">Description</label>
-              <textarea id="lostDescription" rows="3" placeholder="Location, color, or identifying details..." required></textarea>
+              <textarea id="lostDescription" rows="3" maxlength="500" placeholder="Mention the item's colour, location, date or identifying details..." required></textarea>
             </div>
 
-            <button class="primary-btn" type="submit">Publish Item</button>
+            <button class="primary-btn" type="submit">Submit Report</button>
             <p id="lostMessage" class="message"></p>
+
           </form>
+
+          <p class="message">Please contact school administration to claim or collect an item.</p>
         </div>
 
         <div class="content-card">
-          <h2>Available Lost &amp; Found Posts</h2>
+          <h2>All Lost &amp; Found Reports</h2>
+
+          <div class="field">
+            <label for="lostSearch">Search Items</label>
+            <input id="lostSearch" type="search" placeholder="Search by item name or description...">
+          </div>
+
+          <div class="field-row">
+            <div class="field">
+              <label for="lostTypeFilter">Report Type</label>
+              <select id="lostTypeFilter">
+                <option value="All">All Reports</option>
+                <option value="Lost">Lost Items</option>
+                <option value="Found">Found Items</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label for="lostStatusFilter">Item Status</label>
+              <select id="lostStatusFilter">
+                <option value="All">All Statuses</option>
+                <option value="Open">Open</option>
+                <option value="Returned">Returned</option>
+              </select>
+            </div>
+          </div>
+
+          <button type="button" class="primary-btn" id="resetLostFilters">Reset Filters</button>
+
           <div id="lostList"></div>
         </div>
+
       </section>
 
       <!-- ANNOUNCEMENTS -->
+
       <section id="announcements" class="page">
+
         <div class="page-heading">
           <p class="eyebrow">OFFICIAL UPDATES</p>
           <h1>Announcements</h1>
@@ -354,7 +778,9 @@
 
         <div class="content-card admin-only hidden">
           <h2>Publish Announcement</h2>
+
           <form id="announcementForm">
+
             <div class="field">
               <label for="announcementTitle">Title</label>
               <input id="announcementTitle" placeholder="Announcement headline" required>
@@ -367,16 +793,23 @@
 
             <div class="field">
               <label for="announcementClub">Tag a club (optional)</label>
-              <select id="announcementClub"><option value="">All students (no specific club)</option></select>
+              <select id="announcementClub">
+                <option value="">All students (no specific club)</option>
+              </select>
             </div>
+
             <button class="primary-btn" type="submit">Publish</button>
             <p id="announcementMessage" class="message"></p>
+
           </form>
         </div>
+
       </section>
 
       <!-- RESOURCES -->
+
       <section id="resources" class="page">
+
         <div class="page-heading">
           <p class="eyebrow">ACADEMIC HUB</p>
           <h1>Learning Resources</h1>
@@ -384,6 +817,7 @@
         </div>
 
         <div class="cards-grid">
+
           <article class="module-card accent-blue">
             <div class="module-icon">📘</div>
             <h3>Study Materials</h3>
@@ -411,11 +845,15 @@
             <p>Explore facts and discoveries.</p>
             <span class="module-tag">World &amp; Trivia</span>
           </article>
+
         </div>
+
       </section>
 
       <!-- CLUBS AND EVENTS -->
+
       <section id="clubs" class="page">
+
         <div class="page-heading">
           <p class="eyebrow">COMMUNITY LIFE</p>
           <h1>Clubs &amp; Events</h1>
@@ -423,6 +861,7 @@
         </div>
 
         <div class="cards-grid">
+
           <article class="module-card accent-blue">
             <div class="module-icon">💻</div>
             <h3>Technology Club</h3>
@@ -443,6 +882,7 @@
             <p>Promote sustainability and environmental awareness.</p>
             <span class="module-tag">Sustainability</span>
           </article>
+
         </div>
 
         <div class="content-card">
@@ -451,19 +891,40 @@
         </div>
 
         <div class="content-card admin-only hidden">
+
+          <div class="content-card">
+            <div class="card-header">
+              <h2>My Event Registrations 🎟️</h2>
+            </div>
+            <div id="myEventRegistrations">
+              <p>Your registered events will appear here.</p>
+            </div>
+          </div>
+
+          <div class="content-card admin-only hidden">
+            <div class="card-header">
+              <h2>Event Registration Records</h2>
+            </div>
+            <div id="adminEventRegistrations">
+              <p>Registered students will appear here.</p>
+            </div>
+          </div>
+
           <h2>Add School Event</h2>
+
           <form id="eventForm">
+
             <div class="field-row">
               <div class="field">
                 <label for="eventTitle">Event Name</label>
                 <input id="eventTitle" placeholder="e.g. Annual Science Fair" required>
               </div>
+
               <div class="field">
                 <label for="eventDate">Event Date</label>
                 <div class="date-picker-wrap">
                   <input id="eventDate" type="date" required aria-describedby="eventDateHint">
-                  <button id="openEventCalendar" class="calendar-btn" type="button"
-                          aria-label="Open event date calendar" title="Choose a date">
+                  <button id="openEventCalendar" class="calendar-btn" type="button" aria-label="Open event date calendar" title="Choose a date">
                     <span aria-hidden="true">📅</span>
                   </button>
                 </div>
@@ -478,16 +939,24 @@
 
             <div class="field">
               <label for="eventClub">Tag a club (optional)</label>
-              <select id="eventClub"><option value="">All students (no specific club)</option></select>
+              <select id="eventClub">
+                <option value="">All students (no specific club)</option>
+              </select>
             </div>
+
             <button class="primary-btn" type="submit">Add Event</button>
             <p id="eventMessage" class="message"></p>
+
           </form>
+
         </div>
+
       </section>
 
-      <!-- AI ASSISTANT -->
+      <!-- SYNORA AI -->
+
       <section id="assistant" class="page">
+
         <div class="page-heading">
           <p class="eyebrow">SMART ASSISTANT</p>
           <h1>SYNORA Intelligence</h1>
@@ -495,7 +964,9 @@
         </div>
 
         <div class="chat-box">
+
           <div class="chat-header">
+
             <div class="chat-header-info">
               <div class="ai-avatar">✦</div>
               <div>
@@ -503,11 +974,13 @@
                 <small>Always ready to help</small>
               </div>
             </div>
+
             <div class="chat-chips">
               <button type="button" class="chip-btn" data-prompt="Latest announcements">Announcements</button>
               <button type="button" class="chip-btn" data-prompt="Any school events?">Events</button>
               <button type="button" class="chip-btn" data-prompt="Lost and found items">Lost &amp; Found</button>
             </div>
+
           </div>
 
           <div id="chatMessages" class="chat-messages">
@@ -521,11 +994,15 @@
             <input id="chatInput" placeholder="Ask SYNORA something..." required>
             <button class="primary-btn" type="submit">Send</button>
           </form>
+
         </div>
+
       </section>
 
       <!-- ADMIN PANEL -->
+
       <section id="admin" class="page admin-only hidden">
+
         <div class="page-heading">
           <p class="eyebrow">ADMINISTRATION</p>
           <h1>Admin Control Panel</h1>
@@ -541,28 +1018,70 @@
           <h2>Registered Accounts</h2>
           <div id="accountList"></div>
         </div>
+
+        <div class="content-card">
+
+          <h2>Student Suggestions Management</h2>
+
+          <div class="stats-grid">
+
+            <article class="stat-card">
+              <p>Total Suggestions</p>
+              <h2 id="totalSuggestions">0</h2>
+            </article>
+
+            <article class="stat-card">
+              <p>New Suggestions</p>
+              <h2 id="newSuggestions">0</h2>
+            </article>
+
+            <article class="stat-card">
+              <p>Implemented</p>
+              <h2 id="implementedSuggestions">0</h2>
+            </article>
+
+          </div>
+
+          <div id="adminSuggestionList"></div>
+
+        </div>
+
       </section>
 
     </main>
+
   </div>
+
 </div>
 
-<!-- DETAIL MODAL -->
+<!-- ================= DETAIL MODAL ================= -->
+
 <div id="detailModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+
   <div class="modal-card">
+
     <div class="modal-header">
       <span id="modalIcon" class="module-icon">📘</span>
+
       <div>
         <span id="modalTag" class="module-tag">Module</span>
         <h2 id="modalTitle">Title</h2>
       </div>
-      <button id="modalCloseBtn" class="modal-close" type="button" aria-label="Close modal">✕</button>
+
+      <button id="modalCloseBtn" class="modal-close" type="button" aria-label="Close modal">
+        ✕
+      </button>
     </div>
+
     <p id="modalBody" class="modal-body"></p>
     <div id="modalActions" class="modal-actions"></div>
+
   </div>
+
 </div>
 
 <script src="script.js"></script>
+
 </body>
 </html>
+```

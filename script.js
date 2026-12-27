@@ -8,9 +8,12 @@ const STORAGE = {
   announcements: "synora_announcements",
   lost: "synora_lost",
   events: "synora_events",
+  suggestions: "synora_suggestions",
+  achievements: "synora_achievements",
   theme: "synora_theme",
   session: "synora_session",
-  clubs: "synora_clubs"
+  clubs: "synora_clubs",
+  timetable: "synora_timetable"
 };
 
 function readData(key, fallback = []) {
@@ -30,6 +33,272 @@ let complaints = readData(STORAGE.complaints);
 let announcements = readData(STORAGE.announcements);
 let lostItems = readData(STORAGE.lost);
 let events = readData(STORAGE.events);
+let suggestions = readData(STORAGE.suggestions);
+let achievements = readData(STORAGE.achievements);
+let timetable = readData(STORAGE.timetable, {});
+// EVENT REGISTRATIONS
+let eventRegistrations = JSON.parse(
+  localStorage.getItem("synoraEventRegistrations") || "[]"
+);
+
+function saveEventRegistrations() {
+  localStorage.setItem(
+    "synoraEventRegistrations",
+    JSON.stringify(eventRegistrations)
+  );
+}
+
+// STUDENT EVENT REGISTRATION
+function registerForEvent(eventId) {
+  if (!currentUser) {
+    alert("Please login first.");
+    return;
+  }
+
+  if (currentUser.role !== "student") {
+    alert("Only students can register for events.");
+    return;
+  }
+
+  const alreadyRegistered = eventRegistrations.some(registration =>
+    registration.eventId === eventId &&
+    registration.username === currentUser.username
+  );
+
+  if (alreadyRegistered) {
+    alert("You have already registered for this event!");
+    return;
+  }
+
+  const selectedEvent = events.find(event => event.id === eventId);
+
+  if (!selectedEvent) {
+    alert("Event not found.");
+    return;
+  }
+
+  eventRegistrations.push({
+    id: Date.now(),
+    eventId: eventId,
+    eventTitle: selectedEvent.title,
+    studentName: currentUser.name,
+    username: currentUser.username,
+    registeredAt: new Date().toLocaleString()
+  });
+
+  saveEventRegistrations();
+
+  alert("Successfully registered for " + selectedEvent.title + "!");
+
+  renderAll();
+}
+
+// MY EVENT REGISTRATIONS
+function renderMyEventRegistrations() {
+  const container = $("myEventRegistrations");
+
+  if (!container) return;
+
+  if (!currentUser || currentUser.role !== "student") {
+    container.innerHTML = "<p>Login as a student to view your registrations.</p>";
+    return;
+  }
+
+  const myRegistrations = eventRegistrations.filter(
+    registration => registration.username === currentUser.username
+  );
+
+  if (myRegistrations.length === 0) {
+    container.innerHTML = "<p>You have not registered for any events yet.</p>";
+    return;
+  }
+
+  container.innerHTML = myRegistrations.map(registration => `
+    <div class="registration-item">
+      <h3>${registration.eventTitle}</h3>
+      <p>Registered by: ${registration.studentName}</p>
+      <p>Registration date: ${registration.registeredAt}</p>
+      <span class="registration-status">Registered ✓</span>
+    </div>
+  `).join("");
+}
+
+// ADMIN REGISTRATION RECORDS
+function renderAdminEventRegistrations() {
+  const container = $("adminEventRegistrations");
+
+  if (!container) return;
+
+  if (!currentUser || currentUser.role !== "admin") {
+    container.innerHTML = "<p>Administrator access required.</p>";
+    return;
+  }
+
+  if (eventRegistrations.length === 0) {
+    container.innerHTML = "<p>No event registrations yet.</p>";
+    return;
+  }
+
+  container.innerHTML = eventRegistrations.map(registration => `
+    <div class="registration-item">
+      <h3>${registration.eventTitle}</h3>
+      <p>Student: ${registration.studentName}</p>
+      <p>Username: ${registration.username}</p>
+      <p>Registered: ${registration.registeredAt}</p>
+    </div>
+  `).join("");
+}
+const DEFAULT_TIMETABLE = {
+  Monday: [
+    "Computer", "Hindi", "Sanskrit", "Geography",
+    "Mathematics 1", "History", "Civics"
+  ],
+  Tuesday: [
+    "English 2", "Computer", "Physical Education", "Civics",
+    "Chemistry", "History", "Mathematics 2"
+  ],
+  Wednesday: [
+    "English 2", "Sanskrit", "Hindi", "Physics",
+    "Mathematics 1", "Mathematics 2", "Biology"
+  ],
+  Thursday: [
+    "Robotics", "Robotics", "History", "Chemistry",
+    "Biology", "English 1", "Mathematics 1"
+  ],
+  Friday: [
+    "Mathematics 2", "Geography", "Sanskrit", "English 1",
+    "Physical Education", "Chemistry", "Physics"
+  ],
+  Saturday: [
+    "English 1", "English 2", "Physics", "Civics",
+    "Geography", "Biology", "Hindi"
+  ]
+};
+
+if (!timetable || Object.keys(timetable).length === 0) {
+  timetable = JSON.parse(JSON.stringify(DEFAULT_TIMETABLE));
+  saveData(STORAGE.timetable, timetable);
+}
+
+
+let selectedTimetableDay = "Monday";
+
+function renderTimetable() {
+  const container = $("timetableDisplay");
+  if (!container) return;
+
+  const days = [
+    "Monday", "Tuesday", "Wednesday",
+    "Thursday", "Friday", "Saturday"
+  ];
+
+  if (!days.includes(selectedTimetableDay)) {
+    selectedTimetableDay = "Monday";
+  }
+
+  const subjects = timetable[selectedTimetableDay] || [];
+
+  const escapeHTML = value =>
+    String(value).replace(/[&<>"']/g, char => ({
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      '"': "&quot;",
+      "'": "&#39;"
+    })[char]);
+
+  const dayButtons = days.map(day => `
+    <button
+      type="button"
+      class="timetable-day-btn ${day === selectedTimetableDay ? "active" : ""}"
+      data-timetable-day="${day}"
+      aria-pressed="${day === selectedTimetableDay}"
+    >
+      ${day.slice(0, 3)}
+      <small>${day}</small>
+    </button>
+  `).join("");
+
+  let scheduleHTML = "";
+
+  if (subjects.length === 0) {
+    scheduleHTML = `
+      <div class="timetable-empty">
+        <span>📚</span>
+        <h3>No classes scheduled</h3>
+        <p>There are no subjects added for this day yet.</p>
+      </div>
+    `;
+  } else {
+    subjects.forEach((subject, index) => {
+      if (index === 4) {
+        scheduleHTML += `
+          <div class="timetable-break">
+            <span>☕</span>
+            <div>
+              <strong>BREAK TIME</strong>
+              <small>Take a short refreshing break</small>
+            </div>
+            <span class="break-line"></span>
+          </div>
+        `;
+      }
+
+      const safeSubject = escapeHTML(subject);
+
+      scheduleHTML += `
+        <div class="timetable-period">
+          <div class="period-number">
+            ${String(index + 1).padStart(2, "0")}
+          </div>
+
+          <div class="period-details">
+            <small>PERIOD ${index + 1}</small>
+            <h3>${safeSubject || "Not assigned"}</h3>
+          </div>
+
+          <span class="period-arrow">›</span>
+        </div>
+      `;
+    });
+  }
+
+  container.innerHTML = `
+    <div class="timetable-overview">
+      <div>
+        <span class="timetable-label">WEEKLY ACADEMIC PLANNER</span>
+        <h2>${selectedTimetableDay}'s Schedule</h2>
+        <p>Class 9E · Your daily learning plan</p>
+      </div>
+
+      <div class="timetable-total">
+        <strong>${subjects.length}</strong>
+        <span>Periods</span>
+      </div>
+    </div>
+
+    <div class="timetable-day-tabs">
+      ${dayButtons}
+    </div>
+
+    <div class="timetable-schedule">
+      ${scheduleHTML}
+    </div>
+  `;
+}
+
+// Day tab click handler — add only once
+$("timetableDisplay")?.addEventListener("click", event => {
+  const button = event.target.closest("[data-timetable-day]");
+  if (!button) return;
+
+  selectedTimetableDay = button.dataset.timetableDay;
+  renderTimetable();
+});
+
+
+
+
 // Club memberships are stored per username, never in one shared array.
 let clubMemberships = readData(STORAGE.clubs, {});
 if (Array.isArray(clubMemberships)) clubMemberships = {}; // ignore legacy shared list
@@ -150,6 +419,7 @@ $("registerRole").addEventListener("change", () => {
 
 // CREATE ACCOUNT
 
+
 $("registerForm").addEventListener("submit", event => {
   event.preventDefault();
 
@@ -158,6 +428,10 @@ $("registerForm").addEventListener("submit", event => {
   const password = $("registerPassword").value;
   const confirm = $("confirmPassword").value;
   const role = $("registerRole").value;
+
+  const studentClass = $("registerClass").value.trim();
+  const section = $("registerSection").value.trim();
+  const rollNumber = $("registerRoll").value.trim();
 
   $("registerMessage").classList.remove("success");
 
@@ -181,18 +455,31 @@ $("registerForm").addEventListener("submit", event => {
     return;
   }
 
+  if (role === "student" && (!studentClass || !section || !rollNumber)) {
+    showMessage("registerMessage", "Please enter Class, Section and Roll Number.", false, 0);
+    return;
+  }
+
   if (role === "admin" && $("adminCode").value !== ADMIN_CODE) {
     showMessage("registerMessage", "Incorrect admin access code. Admin account not created.", false, 0);
     return;
   }
 
-  accounts.push({
+  const newAccount = {
     id: Date.now(),
     name,
     username,
     password,
-    role
-  });
+    role,
+
+    studentClass: role === "student" ? studentClass : "",
+    section: role === "student" ? section : "",
+    rollNumber: role === "student" ? rollNumber : "",
+
+    studentId: role === "student" ? "SPS-" + Date.now() : ""
+  };
+
+  accounts.push(newAccount);
 
   saveData(STORAGE.accounts, accounts);
 
@@ -206,6 +493,19 @@ $("registerForm").addEventListener("submit", event => {
   $("registerForm").reset();
   $("adminCodeBox").classList.add("hidden");
 });
+function toggleStudentRegistrationFields() {
+  const isStudent = $("registerRole").value === "student";
+
+  $("studentDetailsBox").classList.toggle("hidden", !isStudent);
+
+  $("registerClass").required = isStudent;
+  $("registerSection").required = isStudent;
+  $("registerRoll").required = isStudent;
+}
+
+$("registerRole").addEventListener("change", toggleStudentRegistrationFields);
+
+toggleStudentRegistrationFields();
 
 // LOGIN
 
@@ -356,7 +656,7 @@ function statusClass(status) {
   const s = String(status || "").toLowerCase();
   if (s === "pending") return "status-pending";
   if (s === "in progress") return "status-progress";
-  if (s === "resolved" || s === "found") return "status-resolved";
+  if (s === "resolved" || s === "found" || s === "returned") return "status-resolved";
   if (s === "lost") return "status-lost";
   return "";
 }
@@ -436,65 +736,304 @@ function renderComplaints() {
     });
   });
 }
+// STUDENT SUGGESTIONS
+
+$("suggestionForm").addEventListener("submit", event => {
+  event.preventDefault();
+
+  if (!currentUser || currentUser.role !== "student") return;
+
+  const title = $("suggestionTitle").value.trim();
+  const category = $("suggestionCategory").value;
+  const description = $("suggestionDescription").value.trim();
+  const anonymous = $("suggestionAnonymous")?.checked || false;
+
+  if (!title || !category || !description) {
+    showMessage("suggestionMessage", "Please fill in all fields.");
+    return;
+  }
+
+  const newSuggestion = {
+    id: Date.now(),
+    title,
+    category,
+    description,
+
+    // Anonymous suggestions do not store student identity.
+    isAnonymous: anonymous,
+    user: anonymous ? null : currentUser.name,
+    username: anonymous ? null : currentUser.username,
+
+    status: "New",
+    date: new Date().toLocaleDateString()
+  };
+
+  suggestions.unshift(newSuggestion);
+  saveData(STORAGE.suggestions, suggestions);
+
+  $("suggestionForm").reset();
+
+  showMessage(
+    "suggestionMessage",
+    "Your suggestion has been submitted successfully!",
+    true
+  );
+
+  renderSuggestions();
+});
+
+function renderSuggestions() {
+  const adminList = $("adminSuggestionList");
+  const studentList = $("suggestionList");
+
+  if (currentUser?.role === "admin") {
+    const total = suggestions.length;
+    const newCount = suggestions.filter(s => s.status === "New").length;
+    const implementedCount = suggestions.filter(
+      s => s.status === "Implemented"
+    ).length;
+
+    if ($("totalSuggestions")) {
+      $("totalSuggestions").textContent = total;
+    }
+
+    if ($("newSuggestions")) {
+      $("newSuggestions").textContent = newCount;
+    }
+
+    if ($("implementedSuggestions")) {
+      $("implementedSuggestions").textContent = implementedCount;
+    }
+
+    if (adminList) {
+      adminList.innerHTML = suggestions.map(item => `
+        <article class="record">
+          <h3>${escapeHTML(item.title)}</h3>
+
+          <p>${escapeHTML(item.description)}</p>
+
+          <p>Category: ${escapeHTML(item.category)}</p>
+
+          <p>
+            Submitted by:
+            ${item.isAnonymous
+              ? "Anonymous"
+              : escapeHTML(item.user || "Unknown")}
+          </p>
+
+          <p>Date: ${escapeHTML(item.date)}</p>
+
+          <span class="status">
+            ${escapeHTML(item.status)}
+          </span>
+
+          <div class="record-actions">
+            <button type="button"
+              data-suggestion-status="Under Review"
+              data-suggestion-id="${item.id}">
+              Under Review
+            </button>
+
+            <button type="button"
+              data-suggestion-status="Implemented"
+              data-suggestion-id="${item.id}">
+              Implemented
+            </button>
+
+            <button type="button"
+              class="btn-danger"
+              data-delete-suggestion="${item.id}">
+              Delete
+            </button>
+          </div>
+        </article>
+      `).join("") || "<p>No suggestions submitted yet.</p>";
+    }
+  }
+
+  // Students can see their own named suggestions.
+  // Anonymous suggestions cannot be linked back to a student.
+  if (studentList && currentUser?.role === "student") {
+    const mySuggestions = suggestions.filter(
+      item => !item.isAnonymous &&
+      item.username === currentUser.username
+    );
+
+    studentList.innerHTML = mySuggestions.map(item => `
+      <article class="record">
+        <h3>${escapeHTML(item.title)}</h3>
+        <p>${escapeHTML(item.description)}</p>
+        <p>Category: ${escapeHTML(item.category)}</p>
+        <span class="status">${escapeHTML(item.status)}</span>
+      </article>
+    `).join("") || "<p>Your named suggestions will appear here.</p>";
+  }
+
+  if (adminList && currentUser?.role === "admin") {
+    adminList.querySelectorAll("[data-suggestion-status]").forEach(button => {
+      button.addEventListener("click", () => {
+        if (currentUser?.role !== "admin") return;
+
+        const item = suggestions.find(s =>
+          s.id === Number(button.dataset.suggestionId)
+        );
+
+        if (!item) return;
+
+        item.status = button.dataset.suggestionStatus;
+        saveData(STORAGE.suggestions, suggestions);
+        renderSuggestions();
+      });
+    });
+
+    adminList.querySelectorAll("[data-delete-suggestion]").forEach(button => {
+      button.addEventListener("click", () => {
+        if (currentUser?.role !== "admin") return;
+        if (!confirm("Are you sure you want to delete this suggestion?")) return;
+
+        suggestions = suggestions.filter(s =>
+          s.id !== Number(button.dataset.deleteSuggestion)
+        );
+
+        saveData(STORAGE.suggestions, suggestions);
+        renderSuggestions();
+      });
+    });
+  }
+}
 
 // LOST AND FOUND
 
 $("lostForm").addEventListener("submit", event => {
   event.preventDefault();
 
-  if (!currentUser || currentUser.role !== "admin") {
-    alert("Only administrators can publish Lost & Found items.");
-    return;
-  }
+  if (!currentUser) return;
 
   const title = $("lostTitle").value.trim();
   const description = $("lostDescription").value.trim();
+  const type = $("lostStatus").value;
 
-  if (!title || !description) return;
+  if (!title || !description) {
+    showMessage("lostMessage", "Please fill in all fields.");
+    return;
+  }
 
-  lostItems.push({
+  const newItem = {
     id: Date.now(),
     title,
     description,
-    status: $("lostStatus").value,
+    type,
+    status: "Open",
+    username: currentUser.username,
     user: currentUser.name,
     date: new Date().toLocaleDateString()
-  });
+  };
+
+  lostItems.unshift(newItem);
 
   saveData(STORAGE.lost, lostItems);
 
   $("lostForm").reset();
-  renderAll();
 
-  showMessage("lostMessage", "Lost & Found item published successfully!", true);
+  showMessage(
+    "lostMessage",
+    "Your report has been submitted successfully!",
+    true
+  );
+
+  renderAll();
 });
 
 function renderLost() {
-  $("lostList").innerHTML = lostItems.map(item => `
-    <article class="record">
-      <h3>${escapeHTML(item.title)}</h3>
-      <p>${escapeHTML(item.description)}</p>
-      <p>Posted by administration: ${escapeHTML(item.user)}</p>
-      <p>Date: ${escapeHTML(item.date || "Not specified")}</p>
-      <span class="status ${statusClass(item.status)}">${escapeHTML(item.status)}</span>
+  const isAdmin = currentUser?.role === "admin";
 
-      ${
-        currentUser?.role === "admin"
-          ? `<div class="record-actions">
-               <button class="btn-danger" data-delete-lost="${item.id}">Delete Post</button>
-             </div>`
-          : ""
-      }
-    </article>
-  `).join("") || "<p>No Lost & Found posts available yet.</p>";
+  const search = $("lostSearch")?.value.trim().toLowerCase() || "";
+  const typeFilter = $("lostTypeFilter")?.value || "All";
+  const statusFilter = $("lostStatusFilter")?.value || "All";
+
+  const filteredItems = lostItems.filter(item => {
+
+    const type = item.type ||
+      (["Lost", "Found"].includes(item.status) ? item.status : "Lost");
+
+    const status = item.status === "Returned" ? "Returned" : "Open";
+
+    const matchesSearch =
+      item.title.toLowerCase().includes(search) ||
+      item.description.toLowerCase().includes(search);
+
+    const matchesType =
+      typeFilter === "All" || type === typeFilter;
+
+    const matchesStatus =
+      statusFilter === "All" || status === statusFilter;
+
+    return matchesSearch && matchesType && matchesStatus;
+  });
+
+  $("lostList").innerHTML = filteredItems.map(item => {
+
+    const type = item.type ||
+      (["Lost", "Found"].includes(item.status) ? item.status : "Lost");
+
+    const status = item.status === "Returned" ? "Returned" : "Open";
+
+    return `
+      <article class="record">
+        <h3>${escapeHTML(item.title)}</h3>
+        <p>${escapeHTML(item.description)}</p>
+        <p>Report Type: <strong>${escapeHTML(type)}</strong></p>
+        <p>Date: ${escapeHTML(item.date || "Not specified")}</p>
+
+        ${isAdmin ? `<p>Reported by: ${escapeHTML(item.user || "Unknown")}</p>` : ""}
+
+        <span class="status ${statusClass(status)}">
+          ${escapeHTML(status)}
+        </span>
+
+        <p>Contact school administration for assistance.</p>
+
+        ${isAdmin ? `
+          <div class="record-actions">
+            ${status !== "Returned" ? `
+              <button type="button" data-return-lost="${item.id}">
+                Mark as Returned
+              </button>
+            ` : ""}
+
+            <button type="button" class="btn-danger"
+              data-delete-lost="${item.id}">
+              Delete Report
+            </button>
+          </div>
+        ` : ""}
+      </article>
+    `;
+  }).join("") || "<p>No matching reports found.</p>";
+
+  $("lostList").querySelectorAll("[data-return-lost]").forEach(button => {
+    button.addEventListener("click", () => {
+      if (currentUser?.role !== "admin") return;
+
+      const item = lostItems.find(i =>
+        i.id === Number(button.dataset.returnLost)
+      );
+
+      if (!item) return;
+
+      item.status = "Returned";
+      saveData(STORAGE.lost, lostItems);
+      renderAll();
+    });
+  });
 
   $("lostList").querySelectorAll("[data-delete-lost]").forEach(button => {
     button.addEventListener("click", () => {
       if (currentUser?.role !== "admin") return;
-      if (!confirm("Are you sure you want to delete this Lost & Found post?")) return;
+      if (!confirm("Delete this report?")) return;
 
-      lostItems = lostItems.filter(item =>
-        item.id !== Number(button.dataset.deleteLost)
+      lostItems = lostItems.filter(i =>
+        i.id !== Number(button.dataset.deleteLost)
       );
 
       saveData(STORAGE.lost, lostItems);
@@ -502,6 +1041,26 @@ function renderLost() {
     });
   });
 }
+// LOST & FOUND SEARCH AND FILTERS
+
+["lostSearch", "lostTypeFilter", "lostStatusFilter"].forEach(id => {
+  const element = $(id);
+
+  if (!element) return;
+
+  element.addEventListener("input", renderLost);
+  element.addEventListener("change", renderLost);
+});
+
+if ($("resetLostFilters")) {
+  $("resetLostFilters").addEventListener("click", () => {
+    $("lostSearch").value = "";
+    $("lostTypeFilter").value = "All";
+    $("lostStatusFilter").value = "All";
+    renderLost();
+  });
+}
+    
 
 // ANNOUNCEMENTS
 
@@ -597,33 +1156,69 @@ $("eventForm").addEventListener("submit", event => {
   renderAll();
 });
 
+
 function renderEvents() {
-  $("eventList").innerHTML = events.map(item => `
-    <article class="record">
-      <h3>${escapeHTML(item.title)}</h3>
-      <p>${escapeHTML(item.description)}</p>
-      ${item.club ? `<p class="club-tag">Club: ${escapeHTML(item.club)}</p>` : ""}
-      <span class="status">${escapeHTML(formatDate(item.date))}</span>
-      ${
-        currentUser?.role === "admin"
-          ? `<div class="record-actions">
-               <button class="btn-danger" data-delete-event="${item.id}">Delete Event</button>
-             </div>`
-          : ""
-      }
-    </article>
-  `).join("") || "<p>No upcoming events yet.</p>";
+  $("eventList").innerHTML = events.map(item => {
+    const alreadyRegistered = eventRegistrations.some(registration =>
+      registration.eventId === item.id &&
+      registration.username === currentUser?.username
+    );
+
+    return `
+      <article class="record">
+        <h3>${escapeHTML(item.title)}</h3>
+        <p>${escapeHTML(item.description)}</p>
+        ${item.club ? `<p class="club-tag">Club: ${escapeHTML(item.club)}</p>` : ""}
+        <span class="status">${escapeHTML(formatDate(item.date))}</span>
+
+        ${
+          currentUser?.role === "student"
+            ? `<div class="record-actions">
+                 <button
+                   class="btn-primary"
+                   data-register-event="${item.id}"
+                   ${alreadyRegistered ? "disabled" : ""}
+                 >
+                   ${alreadyRegistered ? "Already Registered ✓" : "Register Now"}
+                 </button>
+               </div>`
+            : ""
+        }
+
+        ${
+          currentUser?.role === "admin"
+            ? `<div class="record-actions">
+                 <button class="btn-danger" data-delete-event="${item.id}">
+                   Delete Event
+                 </button>
+               </div>`
+            : ""
+        }
+      </article>
+    `;
+  }).join("") || "<p>No upcoming events yet.</p>";
+
+  $("eventList").querySelectorAll("[data-register-event]").forEach(button => {
+    button.addEventListener("click", () => {
+      registerForEvent(Number(button.dataset.registerEvent));
+    });
+  });
 
   $("eventList").querySelectorAll("[data-delete-event]").forEach(button => {
     button.addEventListener("click", () => {
       if (currentUser?.role !== "admin") return;
       if (!confirm("Delete this event?")) return;
-      events = events.filter(ev => ev.id !== Number(button.dataset.deleteEvent));
+
+      events = events.filter(
+        ev => ev.id !== Number(button.dataset.deleteEvent)
+      );
+
       saveData(STORAGE.events, events);
       renderAll();
     });
   });
 }
+
 
 // SYNORA INTELLIGENCE
 
@@ -692,29 +1287,57 @@ function getAIResponse(question) {
 
 // ADMIN ACCOUNTS
 
+
 function renderAccounts() {
   if (!currentUser || currentUser.role !== "admin") {
-    $("accountList").innerHTML = "<p>Administrator access is required to manage accounts.</p>";
+    $("accountList").innerHTML =
+      "<p>Administrator access is required to manage accounts.</p>";
     return;
   }
 
   $("accountList").innerHTML = accounts.map(account => {
     const isCurrentAccount = account.username === currentUser.username;
     const nextRole = account.role === "admin" ? "student" : "admin";
+
     return `
       <article class="record account-record">
         <div class="account-details">
+
           <h3>${escapeHTML(account.name)}</h3>
+
           <p>Username: ${escapeHTML(account.username)}</p>
+
           <span class="status">${escapeHTML(account.role)}</span>
-          ${isCurrentAccount ? '<span class="account-self-note">Your current account</span>' : ""}
+
+          ${
+            account.role === "student" ? `
+              <p><strong>Class:</strong> ${escapeHTML(account.studentClass || "Not provided")}</p>
+              <p><strong>Section:</strong> ${escapeHTML(account.section || "Not provided")}</p>
+              <p><strong>Roll Number:</strong> ${escapeHTML(account.rollNumber || "Not provided")}</p>
+              <p><strong>Student ID:</strong> ${escapeHTML(account.studentId || "Not generated")}</p>
+            ` : ""
+          }
+
+          ${isCurrentAccount
+            ? '<span class="account-self-note">Your current account</span>'
+            : ""
+          }
+
         </div>
+
         ${!isCurrentAccount ? `
           <div class="record-actions">
-            <button type="button" data-toggle-role="${account.id}">Change to ${nextRole === "admin" ? "Admin" : "Student"}</button>
-            <button type="button" class="btn-danger" data-delete-account="${account.id}">Unregister Account</button>
+            <button type="button" data-toggle-role="${account.id}">
+              Change to ${nextRole === "admin" ? "Admin" : "Student"}
+            </button>
+
+            <button type="button" class="btn-danger"
+              data-delete-account="${account.id}">
+              Unregister Account
+            </button>
           </div>
         ` : ""}
+
       </article>
     `;
   }).join("") || "<p>No accounts found.</p>";
@@ -722,13 +1345,19 @@ function renderAccounts() {
   $("accountList").querySelectorAll("[data-toggle-role]").forEach(button => {
     button.addEventListener("click", () => {
       if (currentUser?.role !== "admin") return;
-      const target = accounts.find(a => a.id === Number(button.dataset.toggleRole));
+
+      const target = accounts.find(
+        a => a.id === Number(button.dataset.toggleRole)
+      );
+
       if (!target || target.username === currentUser.username) return;
 
       const nextRole = target.role === "admin" ? "student" : "admin";
+
       if (!confirm(`Change ${target.username}'s account role to ${nextRole}?`)) return;
 
       const adminCount = accounts.filter(a => a.role === "admin").length;
+
       if (target.role === "admin" && adminCount <= 1) {
         alert("You cannot demote the last administrator account.");
         return;
@@ -743,11 +1372,17 @@ function renderAccounts() {
   $("accountList").querySelectorAll("[data-delete-account]").forEach(button => {
     button.addEventListener("click", () => {
       if (currentUser?.role !== "admin") return;
-      const target = accounts.find(a => a.id === Number(button.dataset.deleteAccount));
+
+      const target = accounts.find(
+        a => a.id === Number(button.dataset.deleteAccount)
+      );
+
       if (!target || target.username === currentUser.username) return;
+
       if (!confirm(`Unregister "${target.username}"? This permanently removes the account from this browser's SYNORA data.`)) return;
 
       const adminCount = accounts.filter(a => a.role === "admin").length;
+
       if (target.role === "admin" && adminCount <= 1) {
         alert("You cannot unregister the last administrator account.");
         return;
@@ -759,6 +1394,7 @@ function renderAccounts() {
     });
   });
 }
+
 
 // INTERACTIVE RESOURCE & CLUB MODAL
 
@@ -853,22 +1489,247 @@ function animateStat(element, target) {
   requestAnimationFrame(tick);
 }
 
+
 function renderDashboard() {
   animateStat($("totalComplaints"), complaints.length);
   animateStat($("totalAnnouncements"), announcements.length);
   animateStat($("totalLost"), lostItems.length);
   animateStat($("totalEvents"), events.length);
+
+  const myComplaints = complaints.filter(
+    item => item.username === currentUser?.username
+  );
+
+  const myClubs = getJoinedClubs();
+
+  $("myComplaintCount").textContent = myComplaints.length;
+  $("myClubCount").textContent = myClubs.length;
+
+  $("dashboardMyComplaints").innerHTML =
+    myComplaints.slice(-3).reverse().map(item => `
+      <article class="record">
+        <h3>${escapeHTML(item.title)}</h3>
+        <p>${escapeHTML(item.description)}</p>
+        <span class="status ${statusClass(item.status)}">
+          ${escapeHTML(item.status)}
+        </span>
+      </article>
+    `).join("") || "<p>You haven't submitted any complaints yet.</p>";
+
+  const upcoming = events
+    .filter(item => item.date && item.date >= new Date().toISOString().slice(0, 10))
+    .sort((a, b) => a.date.localeCompare(b.date));
+
+  $("dashboardUpcomingEvents").innerHTML =
+    upcoming.slice(0, 3).map(item => `
+      <article class="record">
+        <h3>${escapeHTML(item.title)}</h3>
+        <p>${escapeHTML(item.description)}</p>
+        <span class="status">${escapeHTML(formatDate(item.date))}</span>
+      </article>
+    `).join("") || "<p>No upcoming events available.</p>";
+      renderAnalytics();
+}
+// ======================================
+// SYNORA ANALYTICS ENGINE
+// ======================================
+
+function renderAnalytics() {
+  renderComplaintAnalytics();
+  renderActivityAnalytics();
+  renderHouseAnalytics();
 }
 
+
+// 1. COMPLAINT STATUS CHART
+
+function renderComplaintAnalytics() {
+  const container = $("complaintAnalytics");
+  if (!container) return;
+
+  if (!complaints.length) {
+    container.innerHTML =
+      '<p class="analytics-empty">No complaint data available yet.</p>';
+    return;
+  }
+
+  const statuses = {};
+
+  complaints.forEach(item => {
+    const status = item.status || "Unknown";
+    statuses[status] = (statuses[status] || 0) + 1;
+  });
+
+  const colors = [
+    "yellow", "blue", "green", "red", "purple", "orange"
+  ];
+
+  const entries = Object.entries(statuses);
+
+  container.innerHTML = entries.map(([status, count], index) => {
+    const percentage = (count / complaints.length) * 100;
+
+    return `
+      <div class="analytics-row">
+        <div class="analytics-label">
+          <span>${escapeHTML(status)}</span>
+          <strong>${count}</strong>
+        </div>
+
+        <div class="analytics-track">
+          <div class="analytics-fill ${colors[index % colors.length]}"
+            style="width:${percentage}%">
+          </div>
+        </div>
+      </div>
+    `;
+  }).join("");
+}
+
+
+// 2. CAMPUS ACTIVITY CHART
+
+function renderActivityAnalytics() {
+  const container = $("activityAnalytics");
+  if (!container) return;
+
+  const activities = [
+    { name: "Complaints", count: complaints.length, color: "blue" },
+    { name: "Suggestions", count: suggestions.length, color: "purple" },
+    { name: "Events", count: events.length, color: "green" },
+    { name: "Announcements", count: announcements.length, color: "orange" }
+  ];
+
+  const maximum = Math.max(
+    ...activities.map(item => item.count),
+    1
+  );
+
+  container.innerHTML = activities.map(item => {
+    const percentage = (item.count / maximum) * 100;
+
+    return `
+      <div class="analytics-row">
+        <div class="analytics-label">
+          <span>${item.name}</span>
+          <strong>${item.count}</strong>
+        </div>
+
+        <div class="analytics-track">
+          <div class="analytics-fill ${item.color}"
+            style="width:${percentage}%">
+          </div>
+        </div>
+      </div>
+    `;
+  }).join("");
+}
+
+
+// 3. HOUSE-WISE PARTICIPATION
+
+function renderHouseAnalytics() {
+  const container = $("houseAnalytics");
+  if (!container) return;
+
+  const houses = [
+    { name: "Green / Saket", keys: ["green", "saket"], color: "green" },
+    { name: "Red / Nalanda", keys: ["red", "nalanda"], color: "red" },
+    { name: "Blue / Vikramshila", keys: ["blue", "vikramshila"], color: "blue" },
+    { name: "Yellow / Takshashila", keys: ["yellow", "takshashila"], color: "yellow" }
+  ];
+
+  const counts = {
+    green: 0,
+    red: 0,
+    blue: 0,
+    yellow: 0
+  };
+
+  function findHouse(record) {
+    const account = accounts.find(user =>
+      user.username === record.username
+    );
+
+    const houseValue = String(
+      record.house ||
+      record.houseName ||
+      account?.house ||
+      account?.houseName ||
+      ""
+    ).toLowerCase();
+
+    return houses.find(house =>
+      house.keys.some(key => houseValue.includes(key))
+    );
+  }
+
+  const activityRecords = [
+    ...complaints,
+    ...suggestions,
+    ...(Array.isArray(eventRegistrations) ? eventRegistrations : [])
+  ];
+
+  activityRecords.forEach(record => {
+    const house = findHouse(record);
+
+    if (house) {
+      counts[house.color]++;
+    }
+  });
+
+  const maximum = Math.max(
+    ...Object.values(counts),
+    1
+  );
+
+  container.innerHTML = `
+    <div class="house-chart-grid">
+      ${houses.map(house => {
+        const count = counts[house.color];
+        const percentage = (count / maximum) * 100;
+
+        return `
+          <div class="house-chart-item house-${house.color}">
+            <h4>${house.name}</h4>
+
+            <div class="house-number">${count}</div>
+
+            <div class="analytics-track">
+              <div class="analytics-fill ${house.color}"
+                style="width:${percentage}%">
+              </div>
+            </div>
+
+            <p class="analytics-subtitle">
+              ${count === 1 ? "Activity record" : "Activity records"}
+            </p>
+          </div>
+        `;
+      }).join("")}
+    </div>
+  `;
+}
 // RENDER ALL
 
 function renderAll() {
   renderDashboard();
   renderComplaints();
+  renderSuggestions();
   renderLost();
   renderAnnouncements();
   renderEvents();
   renderAccounts();
+  renderTimetable();
+
+  renderClubCounts();
+  populateClubSelectors();
+  renderAchievements();
+  populateAchievementStudents();
+
+  // EVENT REGISTRATIONS
+  renderMyEventRegistrations();
+  renderAdminEventRegistrations();
 }
 
 // SAFE TEXT DISPLAY
@@ -895,4 +1756,995 @@ if (savedAccount) {
   openApp();
 } else {
   showAuthTab("login");
+}
+/* =========================================
+   SYNORA LEARNING RESOURCES FUNCTIONALITY
+========================================= */
+
+const synoraLearningData = {
+  "Study Materials": {
+    icon: "📚",
+    description: "Class 9 subject-wise notes and learning guides.",
+    items: [
+      {
+        title: "Mathematics",
+        icon: "📐",
+        description: "Important concepts and formulas.",
+        lessons: [
+          {
+            title: "Number Systems",
+            notes: [
+              "Natural numbers are counting numbers.",
+              "Whole numbers include zero and natural numbers.",
+              "Integers include positive numbers, negative numbers and zero.",
+              "Rational numbers can be written in the form p/q, where q is not zero.",
+              "Irrational numbers cannot be expressed as p/q."
+            ],
+            question: "Which of the following is an irrational number?",
+            options: ["1/2", "√2", "0.5", "4"],
+            answer: "√2"
+          },
+          {
+            title: "Polynomials",
+            notes: [
+              "A polynomial is an algebraic expression made up of variables and coefficients.",
+              "The highest power of the variable is called the degree of a polynomial.",
+              "A polynomial with one term is called a monomial.",
+              "A polynomial with two terms is called a binomial.",
+              "A polynomial with three terms is called a trinomial."
+            ],
+            question: "What is the degree of 5x³ + 2x + 1?",
+            options: ["1", "2", "3", "5"],
+            answer: "3"
+          }
+        ]
+      },
+      {
+        title: "Science",
+        icon: "🔬",
+        description: "Physics, Chemistry and Biology notes.",
+        lessons: [
+          {
+            title: "Matter in Our Surroundings",
+            notes: [
+              "Matter is anything that has mass and occupies space.",
+              "The three common states of matter are solid, liquid and gas.",
+              "Particles of matter have spaces between them.",
+              "Particles of matter are continuously moving.",
+              "Temperature can affect the state of matter."
+            ],
+            question: "Which state of matter has a fixed shape and fixed volume?",
+            options: ["Solid", "Liquid", "Gas", "None"],
+            answer: "Solid"
+          },
+          {
+            title: "The Fundamental Unit of Life",
+            notes: [
+              "The cell is the basic structural and functional unit of life.",
+              "The cell membrane controls the movement of substances.",
+              "The nucleus contains genetic material.",
+              "Mitochondria are involved in cellular respiration.",
+              "Plant cells generally have a cell wall and chloroplasts."
+            ],
+            question: "Which organelle is called the powerhouse of the cell?",
+            options: ["Nucleus", "Mitochondria", "Ribosome", "Vacuole"],
+            answer: "Mitochondria"
+          }
+        ]
+      },
+      {
+        title: "Social Science",
+        icon: "🌍",
+        description: "History, Geography, Civics and Economics.",
+        lessons: [
+          {
+            title: "The French Revolution",
+            notes: [
+              "The French Revolution began in 1789.",
+              "French society was divided into three estates.",
+              "The Third Estate included common people.",
+              "The revolution challenged absolute monarchy and social inequality.",
+              "Liberty, Equality and Fraternity became important revolutionary ideals."
+            ],
+            question: "In which year did the French Revolution begin?",
+            options: ["1776", "1789", "1815", "1914"],
+            answer: "1789"
+          }
+        ]
+      },
+      {
+        title: "English",
+        icon: "✍️",
+        description: "Grammar, writing and literature.",
+        lessons: [
+          {
+            title: "Parts of Speech",
+            notes: [
+              "A noun names a person, place, animal or thing.",
+              "A pronoun is used in place of a noun.",
+              "A verb expresses an action or state.",
+              "An adjective describes a noun or pronoun.",
+              "An adverb modifies a verb, adjective or another adverb."
+            ],
+            question: "Which part of speech describes a noun?",
+            options: ["Verb", "Adjective", "Adverb", "Pronoun"],
+            answer: "Adjective"
+          }
+        ]
+      }
+    ]
+  },
+
+  "Mathematics": {
+    icon: "📐",
+    description: "Practise mathematical concepts chapter by chapter.",
+    items: [
+      {
+        title: "Number Systems",
+        icon: "🔢",
+        description: "Rational and irrational numbers.",
+        lessons: [
+          {
+            title: "Number Systems Practice",
+            notes: [
+              "A rational number can be expressed as p/q, where p and q are integers and q ≠ 0.",
+              "An irrational number has a non-terminating, non-repeating decimal expansion.",
+              "Every integer is a rational number.",
+              "The square root of a non-perfect square positive integer is irrational."
+            ],
+            question: "Which number is rational?",
+            options: ["√3", "π", "3/4", "√5"],
+            answer: "3/4"
+          }
+        ]
+      },
+      {
+        title: "Polynomials",
+        icon: "🧮",
+        description: "Terms, coefficients and degrees.",
+        lessons: [
+          {
+            title: "Polynomial Practice",
+            notes: [
+              "The degree of a non-zero polynomial is the highest power of its variable.",
+              "The constant polynomial has degree zero if it is non-zero.",
+              "The zero polynomial has no defined degree."
+            ],
+            question: "What is the degree of 7x² + 3x + 9?",
+            options: ["1", "2", "3", "9"],
+            answer: "2"
+          }
+        ]
+      },
+      {
+        title: "Linear Equations",
+        icon: "📊",
+        description: "Understand equations in two variables.",
+        lessons: [
+          {
+            title: "Linear Equation Practice",
+            notes: [
+              "A linear equation in two variables can be written as ax + by + c = 0.",
+              "A solution is an ordered pair that satisfies the equation.",
+              "A linear equation in two variables generally has infinitely many solutions."
+            ],
+            question: "Which ordered pair satisfies x + y = 5?",
+            options: ["(1, 2)", "(2, 3)", "(4, 4)", "(0, 6)"],
+            answer: "(2, 3)"
+          }
+        ]
+      },
+      {
+        title: "Geometry",
+        icon: "📏",
+        description: "Lines, angles and triangles.",
+        lessons: [
+          {
+            title: "Geometry Practice",
+            notes: [
+              "The sum of the angles of a triangle is 180°.",
+              "Vertically opposite angles are equal.",
+              "A straight angle measures 180°.",
+              "The sum of angles around a point is 360°."
+            ],
+            question: "What is the sum of the interior angles of a triangle?",
+            options: ["90°", "180°", "270°", "360°"],
+            answer: "180°"
+          }
+        ]
+      }
+    ]
+  },
+
+  "Science": {
+    icon: "🔬",
+    description: "Explore scientific theory and practical learning.",
+    items: [
+      {
+        title: "Physics",
+        icon: "⚡",
+        description: "Motion, force and gravitation.",
+        lessons: [
+          {
+            title: "Motion",
+            notes: [
+              "Distance is the total path travelled by an object.",
+              "Displacement is the shortest directed distance between initial and final positions.",
+              "Speed = Distance / Time.",
+              "Velocity is displacement per unit time.",
+              "Acceleration is the rate of change of velocity."
+            ],
+            question: "What is the SI unit of speed?",
+            options: ["Metre", "Second", "Metre per second", "Newton"],
+            answer: "Metre per second"
+          }
+        ]
+      },
+      {
+        title: "Chemistry",
+        icon: "🧪",
+        description: "Atoms, molecules and matter.",
+        lessons: [
+          {
+            title: "Atoms and Molecules",
+            notes: [
+              "An atom is the smallest unit of an element that retains its chemical properties.",
+              "A molecule consists of two or more atoms chemically bonded together.",
+              "The chemical formula of water is H₂O.",
+              "The molecular mass is the sum of the atomic masses of all atoms in a molecule."
+            ],
+            question: "What is the chemical formula of water?",
+            options: ["CO₂", "H₂O", "O₂", "NaCl"],
+            answer: "H₂O"
+          }
+        ]
+      },
+      {
+        title: "Biology",
+        icon: "🌱",
+        description: "Cells, tissues and living organisms.",
+        lessons: [
+          {
+            title: "Cell Biology",
+            notes: [
+              "Cells are the basic units of life.",
+              "The nucleus controls many activities of the cell.",
+              "The cell membrane is selectively permeable.",
+              "Plant cells have a cell wall outside the cell membrane."
+            ],
+            question: "Which structure controls the activities of a cell?",
+            options: ["Nucleus", "Cell wall", "Vacuole", "Cytoplasm"],
+            answer: "Nucleus"
+          }
+        ]
+      },
+      {
+        title: "Practical Learning",
+        icon: "🧫",
+        description: "Observation-based science activities.",
+        lessons: [
+          {
+            title: "Microscope Observation",
+            notes: [
+              "A microscope helps us observe objects too small to see clearly with the naked eye.",
+              "Prepare a slide according to your teacher's instructions.",
+              "Begin observation using the lowest magnification.",
+              "Record your observations in a labelled diagram.",
+              "Always handle laboratory equipment under teacher supervision."
+            ],
+            question: "What is the main use of a microscope?",
+            options: [
+              "To measure temperature",
+              "To observe tiny objects",
+              "To measure mass",
+              "To measure time"
+            ],
+            answer: "To observe tiny objects"
+          }
+        ]
+      }
+    ]
+  },
+
+  "General Knowledge": {
+    icon: "🌍",
+    description: "Discover facts about India, the world, science and history.",
+    items: [
+      {
+        title: "India",
+        icon: "🇮🇳",
+        description: "Indian geography, culture and history.",
+        lessons: [
+          {
+            title: "India Quiz",
+            notes: [
+              "New Delhi is the capital of India.",
+              "The Indian Constitution came into effect on 26 January 1950.",
+              "The national animal of India is the Bengal tiger.",
+              "The national aquatic animal of India is the Ganges river dolphin."
+            ],
+            question: "When did the Constitution of India come into effect?",
+            options: ["15 August 1947", "26 January 1950", "2 October 1950", "26 November 1949"],
+            answer: "26 January 1950"
+          }
+        ]
+      },
+      {
+        title: "World Geography",
+        icon: "🗺️",
+        description: "Continents, oceans and countries.",
+        lessons: [
+          {
+            title: "World Geography Quiz",
+            notes: [
+              "There are seven continents.",
+              "The Pacific Ocean is the largest ocean.",
+              "Mount Everest is the highest mountain above sea level.",
+              "The Equator divides Earth into the Northern and Southern Hemispheres."
+            ],
+            question: "Which is the largest ocean?",
+            options: ["Atlantic", "Indian", "Pacific", "Arctic"],
+            answer: "Pacific"
+          }
+        ]
+      },
+      {
+        title: "Science and Technology",
+        icon: "🚀",
+        description: "Discoveries, inventions and space.",
+        lessons: [
+          {
+            title: "Science Quiz",
+            notes: [
+              "The Sun is a star.",
+              "Earth revolves around the Sun.",
+              "The speed of light in vacuum is approximately 300,000 kilometres per second.",
+              "ISRO is India's national space agency."
+            ],
+            question: "What is the name of India's space agency?",
+            options: ["NASA", "ESA", "ISRO", "JAXA"],
+            answer: "ISRO"
+          }
+        ]
+      },
+      {
+        title: "History and Heritage",
+        icon: "🏛️",
+        description: "Civilisations, monuments and heritage.",
+        lessons: [
+          {
+            title: "History Quiz",
+            notes: [
+              "The Taj Mahal is located in Agra.",
+              "The Great Wall is located in China.",
+              "The Indus Valley Civilisation was one of the world's early urban civilisations.",
+              "India celebrates Independence Day on 15 August."
+            ],
+            question: "Where is the Taj Mahal located?",
+            options: ["Delhi", "Agra", "Jaipur", "Lucknow"],
+            answer: "Agra"
+          }
+        ]
+      }
+    ]
+  }
+};
+
+function synoraEscape(value) {
+  return String(value).replace(/[&<>"']/g, character => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;"
+  })[character]);
+}
+
+/* =========================================
+   SYNORA LEARNING HUB + 80 QUESTION QUIZZES
+========================================= */
+
+const SYNORA_QUIZZES = {
+  "Study Materials": [
+    ["Which word is a noun?", ["Quickly", "Honesty", "Beautiful", "Run"], 1, "Honesty is an abstract noun."],
+    ["Which is a pronoun?", ["School", "They", "Happy", "Write"], 1, "They is a personal pronoun."],
+    ["Which is the past tense of 'go'?", ["Goed", "Gone", "Went", "Going"], 2, "Went is the simple past tense of go."],
+    ["Which punctuation mark ends a question?", [".", ",", "?", "!"], 2, "A question mark ends an interrogative sentence."],
+    ["Who wrote Romeo and Juliet?", ["Charles Dickens", "William Shakespeare", "R.K. Narayan", "Ruskin Bond"], 1, "William Shakespeare wrote Romeo and Juliet."],
+    ["Which is a synonym of 'brave'?", ["Cowardly", "Courageous", "Weak", "Lazy"], 1, "Courageous means brave."],
+    ["Which is an antonym of 'ancient'?", ["Old", "Historic", "Modern", "Past"], 2, "Modern is the opposite of ancient."],
+    ["What is the plural of 'child'?", ["Childs", "Children", "Childes", "Childrens"], 1, "Children is the correct plural form."],
+    ["Which part of speech describes a verb?", ["Noun", "Adverb", "Pronoun", "Article"], 1, "An adverb can modify a verb."],
+    ["Which is a complete sentence?", ["Because it rained", "The little boy", "Birds fly in the sky.", "After the class"], 2, "It expresses a complete thought."],
+    ["Who was the first Mughal emperor of India?", ["Akbar", "Babur", "Humayun", "Shah Jahan"], 1, "Babur founded the Mughal Empire in India."],
+    ["The French Revolution began in which year?", ["1776", "1789", "1815", "1857"], 1, "The French Revolution began in 1789."],
+    ["Which is the largest continent?", ["Africa", "Europe", "Asia", "Australia"], 2, "Asia is the largest continent."],
+    ["What is the capital of Bihar?", ["Gaya", "Patna", "Bhagalpur", "Darbhanga"], 1, "Patna is the capital of Bihar."],
+    ["Which line divides Earth into two hemispheres?", ["Tropic of Cancer", "Prime Meridian", "Equator", "Arctic Circle"], 2, "The Equator divides Earth into Northern and Southern Hemispheres."],
+    ["What is the main purpose of a summary?", ["Add new facts", "Present main ideas briefly", "Make a story longer", "Copy every sentence"], 1, "A summary presents only the important ideas."],
+    ["Which is a reliable study habit?", ["Only memorising", "Regular revision", "Skipping difficult topics", "Studying without breaks"], 1, "Regular revision helps strengthen learning."],
+    ["What should you do before writing an essay?", ["Ignore the topic", "Plan your main points", "Write random sentences", "Skip the introduction"], 1, "Planning helps organise ideas."],
+    ["Which source is usually best for checking a textbook topic?", ["Random comment", "Official textbook", "Unverified message", "Advertisement"], 1, "The prescribed textbook is a reliable starting source."],
+    ["What does a bibliography list?", ["Exam marks", "Sources used", "Class timetable", "Chapter questions"], 1, "A bibliography lists the sources consulted."]
+  ],
+
+  "Mathematics": [
+    ["Which is an irrational number?", ["1/2", "0.25", "√2", "4"], 2, "√2 cannot be expressed as a ratio of two integers."],
+    ["What is the degree of 5x³ + 2x + 1?", ["1", "2", "3", "5"], 2, "The highest power of x is 3."],
+    ["What is the value of 2³?", ["6", "8", "9", "12"], 1, "2 × 2 × 2 = 8."],
+    ["Which point lies on the x-axis?", ["(0, 4)", "(3, 0)", "(2, 5)", "(1, 1)"], 1, "Every point on the x-axis has y-coordinate zero."],
+    ["What is the solution of x + 4 = 9?", ["3", "4", "5", "6"], 2, "Subtract 4 from both sides: x = 5."],
+    ["What is the sum of angles in a triangle?", ["90°", "180°", "270°", "360°"], 1, "The interior angles of a triangle add up to 180°."],
+    ["A right angle measures:", ["45°", "90°", "180°", "360°"], 1, "A right angle is exactly 90°."],
+    ["What is the value of (−3)²?", ["−9", "−6", "6", "9"], 3, "−3 multiplied by −3 equals 9."],
+    ["What is the coefficient of x in 7x + 4?", ["4", "7", "x", "11"], 1, "The number multiplying x is 7."],
+    ["How many solutions can a linear equation in two variables generally have?", ["One", "Two", "Infinitely many", "None always"], 2, "A linear equation in two variables generally has infinitely many ordered-pair solutions."],
+    ["What is the perimeter of a square of side 5 cm?", ["10 cm", "15 cm", "20 cm", "25 cm"], 2, "Perimeter = 4 × side = 20 cm."],
+    ["What is the area of a rectangle of length 8 cm and breadth 3 cm?", ["11 cm²", "22 cm²", "24 cm²", "30 cm²"], 2, "Area = length × breadth = 24 cm²."],
+    ["Which is a factor of x² − 9?", ["x − 2", "x − 3", "x + 2", "x + 1"], 1, "x² − 9 = (x − 3)(x + 3)."],
+    ["What is the complement of 35°?", ["45°", "55°", "65°", "145°"], 1, "Complementary angles add up to 90°; 90° − 35° = 55°."],
+    ["What is the mean of 2, 4 and 6?", ["3", "4", "5", "6"], 1, "Mean = (2 + 4 + 6) ÷ 3 = 4."],
+    ["What is the probability of getting a head on a fair coin?", ["0", "1/4", "1/2", "1"], 2, "There are two equally likely outcomes, so the probability is 1/2."],
+    ["How many sides does a hexagon have?", ["5", "6", "7", "8"], 1, "A hexagon has six sides."],
+    ["What is the value of 3² + 4²?", ["7", "12", "25", "49"], 2, "9 + 16 = 25."],
+    ["What is the median of 3, 5, 7, 9, 11?", ["5", "7", "9", "11"], 1, "The middle value in the ordered list is 7."],
+    ["What is the square root of 144?", ["10", "11", "12", "14"], 2, "12 × 12 = 144."]
+  ],
+
+  "Science": [
+    ["What is the SI unit of speed?", ["Metre", "Second", "Metre per second", "Newton"], 2, "Speed is measured in metres per second."],
+    ["Which organelle is called the powerhouse of the cell?", ["Nucleus", "Mitochondria", "Ribosome", "Vacuole"], 1, "Mitochondria release energy through cellular respiration."],
+    ["What is the chemical formula of water?", ["CO₂", "H₂O", "O₂", "NaCl"], 1, "A water molecule contains two hydrogen atoms and one oxygen atom."],
+    ["Which state of matter has a fixed shape and volume?", ["Solid", "Liquid", "Gas", "All"], 0, "Solids have a fixed shape and a fixed volume."],
+    ["What is the SI unit of force?", ["Joule", "Watt", "Newton", "Pascal"], 2, "Force is measured in newtons."],
+    ["Which gas do plants absorb during photosynthesis?", ["Oxygen", "Nitrogen", "Carbon dioxide", "Hydrogen"], 2, "Plants use carbon dioxide to make food during photosynthesis."],
+    ["What is the approximate value of acceleration due to gravity on Earth?", ["1.8 m/s²", "9.8 m/s²", "18 m/s²", "98 m/s²"], 1, "Near Earth's surface, g is approximately 9.8 m/s²."],
+    ["Which part of a plant absorbs water from the soil?", ["Flower", "Root", "Fruit", "Leaf"], 1, "Roots absorb water and minerals from the soil."],
+    ["What is the basic structural unit of life?", ["Atom", "Tissue", "Cell", "Organ"], 2, "The cell is the basic structural and functional unit of life."],
+    ["Which instrument is used to observe tiny objects?", ["Telescope", "Microscope", "Barometer", "Thermometer"], 1, "A microscope magnifies tiny objects."],
+    ["What is the pH of a neutral solution at room temperature?", ["0", "5", "7", "14"], 2, "A neutral solution has a pH of 7 at room temperature."],
+    ["Which particle has a negative charge?", ["Proton", "Neutron", "Electron", "Nucleus"], 2, "Electrons carry a negative electric charge."],
+    ["What is the process of changing liquid into gas called?", ["Freezing", "Condensation", "Evaporation", "Melting"], 2, "Evaporation changes a liquid into vapour."],
+    ["Which tissue transports water in plants?", ["Phloem", "Xylem", "Epidermis", "Muscle"], 1, "Xylem transports water and minerals from roots."],
+    ["Which law states that every action has an equal and opposite reaction?", ["First law", "Second law", "Third law", "Law of gravitation"], 2, "Newton's third law describes action and reaction pairs."],
+    ["What is the SI unit of work?", ["Newton", "Joule", "Watt", "Metre"], 1, "Work is measured in joules."],
+    ["Which type of energy is possessed by a moving object?", ["Potential", "Kinetic", "Chemical", "Nuclear"], 1, "Moving objects possess kinetic energy."],
+    ["Sound travels fastest through:", ["Vacuum", "Gases", "Liquids", "Solids"], 3, "Sound generally travels faster through solids than liquids and gases."],
+    ["Which blood cells help fight infections?", ["Red blood cells", "White blood cells", "Platelets", "None"], 1, "White blood cells help protect the body from infections."],
+    ["What is the main source of energy for Earth's climate system?", ["Moon", "Sun", "Earth's core", "Stars"], 1, "Solar energy drives most weather and climate processes."]
+  ],
+
+  "General Knowledge": [
+    ["What is the capital of India?", ["Mumbai", "New Delhi", "Kolkata", "Chennai"], 1, "New Delhi is the capital of India."],
+    ["When did the Constitution of India come into effect?", ["15 August 1947", "26 January 1950", "2 October 1950", "26 November 1949"], 1, "It came into effect on 26 January 1950."],
+    ["Which is the largest ocean?", ["Atlantic", "Indian", "Pacific", "Arctic"], 2, "The Pacific Ocean is the largest ocean on Earth."],
+    ["Which is the highest mountain above sea level?", ["K2", "Kangchenjunga", "Mount Everest", "Makalu"], 2, "Mount Everest is the highest mountain above sea level."],
+    ["How many continents are there?", ["5", "6", "7", "8"], 2, "There are seven continents."],
+    ["Which planet is known as the Red Planet?", ["Venus", "Mars", "Jupiter", "Mercury"], 1, "Iron-rich dust gives Mars its reddish appearance."],
+    ["What is the national animal of India?", ["Lion", "Elephant", "Bengal tiger", "Leopard"], 2, "The Bengal tiger is India's national animal."],
+    ["Where is the Taj Mahal located?", ["Delhi", "Agra", "Jaipur", "Lucknow"], 1, "The Taj Mahal is located in Agra, Uttar Pradesh."],
+    ["Which organisation is India's space agency?", ["NASA", "ESA", "ISRO", "JAXA"], 2, "ISRO is the Indian Space Research Organisation."],
+    ["Which is the largest hot desert in the world?", ["Gobi", "Sahara", "Thar", "Kalahari"], 1, "The Sahara is the world's largest hot desert."],
+    ["Who wrote India's national anthem?", ["Bankim Chandra Chatterjee", "Rabindranath Tagore", "Sarojini Naidu", "Subhas Chandra Bose"], 1, "Rabindranath Tagore wrote Jana Gana Mana."],
+    ["Which river is often called the lifeline of Egypt?", ["Amazon", "Nile", "Danube", "Thames"], 1, "The Nile has supported agriculture and settlements in Egypt for centuries."],
+    ["Which country is famous for the Great Wall?", ["India", "Japan", "China", "Thailand"], 2, "The Great Wall is in China."],
+    ["What is the currency of Japan?", ["Won", "Yuan", "Yen", "Ringgit"], 2, "Japan uses the yen."],
+    ["Which is the smallest continent by land area?", ["Europe", "Australia", "South America", "Antarctica"], 1, "Australia is the smallest continent by land area."],
+    ["Which gas is most abundant in Earth's atmosphere?", ["Oxygen", "Carbon dioxide", "Nitrogen", "Hydrogen"], 2, "Nitrogen makes up about 78% of dry air."],
+    ["In which year did the French Revolution begin?", ["1776", "1789", "1815", "1914"], 1, "The French Revolution began in 1789."],
+    ["Which Indian state is famous for the classical dance Kathakali?", ["Bihar", "Kerala", "Punjab", "Assam"], 1, "Kathakali is a classical dance-drama tradition of Kerala."],
+    ["What is the national aquatic animal of India?", ["Blue whale", "Ganges river dolphin", "Shark", "Sea turtle"], 1, "The Ganges river dolphin is India's national aquatic animal."],
+    ["Which is the nearest star to Earth?", ["Sirius", "Polaris", "The Sun", "Proxima Centauri"], 2, "The Sun is the nearest star to Earth."]
+  ]
+};
+
+// Quiz state
+let synoraResourceOverlay = null;
+let synoraCurrentCategory = "";
+let synoraCurrentItem = null;
+let synoraCurrentLesson = null;
+let synoraResourceLevel = "categories";
+
+let synoraQuizQuestions = [];
+let synoraQuizIndex = 0;
+let synoraQuizScore = 0;
+let synoraQuizAnswered = false;
+
+function synoraCreateResourceOverlay() {
+  if (synoraResourceOverlay) return;
+
+  synoraResourceOverlay = document.createElement("div");
+  synoraResourceOverlay.className = "resource-overlay hidden";
+  synoraResourceOverlay.id = "synoraResourceOverlay";
+
+  synoraResourceOverlay.innerHTML = `
+    <div class="resource-container">
+      <div class="resource-top">
+        <button class="resource-back" id="resourceBack">← Back</button>
+        <button class="resource-close" id="resourceClose" aria-label="Close">×</button>
+      </div>
+      <div id="resourceView"></div>
+    </div>
+  `;
+
+  document.body.appendChild(synoraResourceOverlay);
+
+  document.getElementById("resourceClose")
+    .addEventListener("click", synoraCloseResources);
+
+  document.getElementById("resourceBack")
+    .addEventListener("click", synoraResourceBack);
+
+  synoraResourceOverlay.addEventListener("click", synoraResourceClick);
+}
+
+function synoraOpenResources(category) {
+  if (!synoraLearningData[category]) return;
+
+  synoraCreateResourceOverlay();
+
+  synoraCurrentCategory = category;
+  synoraCurrentItem = null;
+  synoraCurrentLesson = null;
+  synoraResourceLevel = "items";
+
+  synoraResourceOverlay.classList.remove("hidden");
+  synoraRenderResourceItems();
+}
+
+function synoraCloseResources() {
+  if (synoraResourceOverlay) {
+    synoraResourceOverlay.classList.add("hidden");
+  }
+}
+
+function synoraResourceBack() {
+  if (synoraResourceLevel === "quiz") {
+    synoraResourceLevel = "items";
+    synoraRenderResourceItems();
+  } else if (synoraResourceLevel === "result") {
+    synoraResourceLevel = "items";
+    synoraRenderResourceItems();
+  } else if (synoraResourceLevel === "lesson") {
+    synoraResourceLevel = "lessons";
+    synoraRenderLessons();
+  } else if (synoraResourceLevel === "lessons") {
+    synoraResourceLevel = "items";
+    synoraRenderResourceItems();
+  } else {
+    synoraCloseResources();
+  }
+}
+
+function synoraRenderResourceItems() {
+  const category = synoraLearningData[synoraCurrentCategory];
+  const view = document.getElementById("resourceView");
+
+  document.getElementById("resourceBack").textContent = "← Back";
+
+  view.innerHTML = `
+    <div class="resource-heading">
+      <p class="eyebrow">SYNORA LEARNING HUB</p>
+      <h1>${category.icon} ${synoraEscape(synoraCurrentCategory)}</h1>
+      <p>${synoraEscape(category.description)}</p>
+      <button type="button" class="primary-btn" data-start-quiz>
+        🧠 Start 20-Question Quiz
+      </button>
+    </div>
+
+    <div class="resource-grid">
+      ${category.items.map((item, index) => `
+        <div class="resource-item" data-resource-item="${index}">
+          <div class="resource-symbol">${item.icon}</div>
+          <h3>${synoraEscape(item.title)}</h3>
+          <p>${synoraEscape(item.description)}</p>
+          <span class="module-tag">Open learning material →</span>
+        </div>
+      `).join("")}
+    </div>
+  `;
+}
+
+function synoraRenderLessons() {
+  const view = document.getElementById("resourceView");
+
+  document.getElementById("resourceBack").textContent = "← Back to topics";
+
+  view.innerHTML = `
+    <div class="resource-heading">
+      <p class="eyebrow">${synoraEscape(synoraCurrentCategory)}</p>
+      <h1>${synoraEscape(synoraCurrentItem.title)}</h1>
+      <p>${synoraEscape(synoraCurrentItem.description)}</p>
+    </div>
+
+    <div class="resource-grid">
+      ${synoraCurrentItem.lessons.map((lesson, index) => `
+        <div class="resource-item" data-resource-lesson="${index}">
+          <div class="resource-symbol">📖</div>
+          <h3>${synoraEscape(lesson.title)}</h3>
+          <p>${lesson.notes.length} learning points · Includes a practice question</p>
+          <span class="module-tag">Read and practise →</span>
+        </div>
+      `).join("")}
+    </div>
+  `;
+}
+
+function synoraRenderLesson() {
+  const lesson = synoraCurrentLesson;
+  const view = document.getElementById("resourceView");
+
+  document.getElementById("resourceBack").textContent = "← Back to chapters";
+
+  view.innerHTML = `
+    <div class="resource-heading">
+      <p class="eyebrow">${synoraEscape(synoraCurrentCategory)}</p>
+      <h1>📖 ${synoraEscape(lesson.title)}</h1>
+      <p>Read the notes carefully and try the practice question below.</p>
+    </div>
+
+    <div class="resource-content">
+      <h2>Learning Notes</h2>
+      <ul>
+        ${lesson.notes.map(note => `<li>${synoraEscape(note)}</li>`).join("")}
+      </ul>
+
+      <div class="resource-question">
+        <h3>🧠 Check Your Understanding</h3>
+        <p>${synoraEscape(lesson.question)}</p>
+
+        ${lesson.options.map(option => `
+          <button type="button" data-old-resource-answer="${synoraEscape(option)}">
+            ${synoraEscape(option)}
+          </button>
+        `).join("")}
+
+        <p class="resource-feedback" id="resourceFeedback" aria-live="polite"></p>
+      </div>
+    </div>
+  `;
+}
+
+function synoraStartQuiz() {
+  synoraQuizQuestions = [...SYNORA_QUIZZES[synoraCurrentCategory]];
+  synoraQuizIndex = 0;
+  synoraQuizScore = 0;
+  synoraQuizAnswered = false;
+
+  synoraResourceLevel = "quiz";
+  synoraRenderQuizQuestion();
+}
+
+function synoraRenderQuizQuestion() {
+  const view = document.getElementById("resourceView");
+  const q = synoraQuizQuestions[synoraQuizIndex];
+
+  document.getElementById("resourceBack").textContent = "← Exit Quiz";
+
+  view.innerHTML = `
+    <div class="resource-heading">
+      <p class="eyebrow">SYNORA QUIZ CHALLENGE</p>
+      <h1>${synoraEscape(synoraCurrentCategory)} Quiz</h1>
+      <p>Question ${synoraQuizIndex + 1} of ${synoraQuizQuestions.length}</p>
+      <p><strong>Current score: ${synoraQuizScore}</strong></p>
+    </div>
+
+    <div class="resource-content">
+      <div class="quiz-progress">
+        <div style="width:${((synoraQuizIndex + 1) / synoraQuizQuestions.length) * 100}%"></div>
+      </div>
+
+      <h2>${synoraQuizIndex + 1}. ${synoraEscape(q[0])}</h2>
+
+      <div class="quiz-options">
+        ${q[1].map((option, index) => `
+          <button type="button" class="quiz-option" data-quiz-option="${index}">
+            ${String.fromCharCode(65 + index)}. ${synoraEscape(option)}
+          </button>
+        `).join("")}
+      </div>
+
+      <div id="quizFeedback" class="resource-feedback" aria-live="polite"></div>
+
+      <button type="button" class="primary-btn hidden" id="quizNext">
+        ${synoraQuizIndex === 19 ? "See Final Result" : "Next Question →"}
+      </button>
+    </div>
+  `;
+}
+
+function synoraAnswerQuiz(index) {
+  if (synoraQuizAnswered) return;
+
+  synoraQuizAnswered = true;
+
+  const q = synoraQuizQuestions[synoraQuizIndex];
+  const correct = index === q[2];
+
+  if (correct) synoraQuizScore++;
+
+  document.querySelectorAll("[data-quiz-option]").forEach(button => {
+    const optionIndex = Number(button.dataset.quizOption);
+    button.disabled = true;
+
+    if (optionIndex === q[2]) {
+      button.classList.add("quiz-correct");
+    } else if (optionIndex === index) {
+      button.classList.add("quiz-wrong");
+    }
+  });
+
+  const feedback = document.getElementById("quizFeedback");
+
+  feedback.innerHTML = `
+    <strong>${correct ? "✓ Correct answer!" : "✗ Incorrect answer."}</strong>
+    <p>${synoraEscape(q[3])}</p>
+  `;
+
+  feedback.style.color = correct ? "#16a34a" : "#dc2626";
+
+  document.getElementById("quizNext").classList.remove("hidden");
+}
+
+function synoraNextQuestion() {
+  if (!synoraQuizAnswered) return;
+
+  if (synoraQuizIndex < synoraQuizQuestions.length - 1) {
+    synoraQuizIndex++;
+    synoraQuizAnswered = false;
+    synoraRenderQuizQuestion();
+  } else {
+    synoraShowQuizResult();
+  }
+}
+
+function synoraShowQuizResult() {
+  synoraResourceLevel = "result";
+
+  const percentage = Math.round((synoraQuizScore / synoraQuizQuestions.length) * 100);
+  let message = "Keep practising. You can improve with revision!";
+
+  if (percentage >= 90) message = "Excellent performance! Outstanding work!";
+  else if (percentage >= 75) message = "Great work! You have understood most concepts.";
+  else if (percentage >= 50) message = "Good effort! Revise the explanations and try again.";
+
+  document.getElementById("resourceBack").textContent = "← Back to modules";
+
+  document.getElementById("resourceView").innerHTML = `
+    <div class="resource-heading">
+      <p class="eyebrow">QUIZ COMPLETED</p>
+      <h1>🏆 Your Result</h1>
+      <p>${synoraEscape(synoraCurrentCategory)}</p>
+    </div>
+
+    <div class="resource-content quiz-result">
+      <h2>${synoraQuizScore} / 20</h2>
+      <h3>${percentage}%</h3>
+      <p>${synoraEscape(message)}</p>
+
+      <button type="button" class="primary-btn" data-retake-quiz>
+        ↻ Retake Quiz
+      </button>
+
+      <button type="button" class="resource-secondary" data-back-modules>
+        Back to Learning Materials
+      </button>
+    </div>
+  `;
+}
+
+function synoraResourceClick(event) {
+  const itemCard = event.target.closest("[data-resource-item]");
+  const lessonCard = event.target.closest("[data-resource-lesson]");
+  const quizButton = event.target.closest("[data-start-quiz]");
+  const answerButton = event.target.closest("[data-quiz-option]");
+  const nextButton = event.target.closest("#quizNext");
+  const retakeButton = event.target.closest("[data-retake-quiz]");
+  const backButton = event.target.closest("[data-back-modules]");
+  const oldAnswerButton = event.target.closest("[data-old-resource-answer]");
+
+  if (quizButton) {
+    synoraStartQuiz();
+    return;
+  }
+
+  if (answerButton) {
+    synoraAnswerQuiz(Number(answerButton.dataset.quizOption));
+    return;
+  }
+
+  if (nextButton) {
+    synoraNextQuestion();
+    return;
+  }
+
+  if (retakeButton) {
+    synoraStartQuiz();
+    return;
+  }
+
+  if (backButton) {
+    synoraResourceLevel = "items";
+    synoraRenderResourceItems();
+    return;
+  }
+
+  if (itemCard) {
+    const index = Number(itemCard.dataset.resourceItem);
+    synoraCurrentItem = synoraLearningData[synoraCurrentCategory].items[index];
+
+    synoraResourceLevel = "lessons";
+    synoraRenderLessons();
+    return;
+  }
+
+  if (lessonCard) {
+    const index = Number(lessonCard.dataset.resourceLesson);
+    synoraCurrentLesson = synoraCurrentItem.lessons[index];
+
+    synoraResourceLevel = "lesson";
+    synoraRenderLesson();
+    return;
+  }
+
+  if (oldAnswerButton) {
+    const selected = oldAnswerButton.dataset.oldResourceAnswer;
+    const feedback = document.getElementById("resourceFeedback");
+
+    if (selected === synoraCurrentLesson.answer) {
+      feedback.textContent = "✓ Correct answer! Well done.";
+      feedback.style.color = "#16a34a";
+    } else {
+      feedback.textContent = "Not quite. Try again!";
+      feedback.style.color = "#dc2626";
+    }
+  }
+}
+
+/* Resource cards only: club cards are not affected. */
+document.addEventListener("click", function(event) {
+  const card = event.target.closest("#resources .module-card");
+  if (!card) return;
+
+  event.preventDefault();
+  event.stopPropagation();
+  event.stopImmediatePropagation();
+
+  const category = card.querySelector("h3")?.textContent.trim();
+
+  if (category && synoraLearningData[category]) {
+    synoraOpenResources(category);
+  }
+}, true);
+
+console.log("SYNORA Learning Resources + 80 quizzes loaded successfully.");
+// =====================================
+// SYNORA ACHIEVEMENTS MODULE
+// =====================================
+
+function populateAchievementStudents() {
+  // Student name will be entered manually.
+}
+
+
+// Render achievements
+function renderAchievements() {
+  const studentList = $("achievementList");
+  const adminList = $("adminAchievementList");
+
+  if (!studentList || !adminList) return;
+
+  studentList.innerHTML = "";
+  adminList.innerHTML = "";
+
+  if (!currentUser) return;
+
+  // Student's own achievements
+  const myAchievements = achievements.filter(
+  item => item.studentName.trim().toLowerCase() ===
+          currentUser.name.trim().toLowerCase()
+);
+
+  if (myAchievements.length === 0) {
+    studentList.innerHTML =
+      "<p>No achievements added yet. Keep working hard!</p>";
+  } else {
+    myAchievements.forEach(item => {
+      studentList.innerHTML += `
+        <div class="content-card">
+          <h3>🏆 ${synoraEscape(item.title)}</h3>
+          <p><strong>Category:</strong> ${synoraEscape(item.category)}</p>
+          <p><strong>Date:</strong> ${synoraEscape(item.date)}</p>
+          <p>${synoraEscape(item.description)}</p>
+        </div>
+      `;
+    });
+  }
+
+  // Admin sees all achievements
+  if (currentUser.role === "admin") {
+    if (achievements.length === 0) {
+      adminList.innerHTML = "<p>No achievements available.</p>";
+      return;
+    }
+
+    adminList.innerHTML = achievements.map(item => `
+      <div class="content-card">
+        <h3>🏆 ${synoraEscape(item.title)}</h3>
+        <p><strong>Student:</strong> ${synoraEscape(item.studentName)}</p>
+        <p><strong>Username:</strong> ${synoraEscape(item.username)}</p>
+        <p><strong>Category:</strong> ${synoraEscape(item.category)}</p>
+        <p><strong>Date:</strong> ${synoraEscape(item.date)}</p>
+        <p>${synoraEscape(item.description)}</p>
+
+        <button
+          type="button"
+          class="delete-achievement-btn"
+          data-id="${item.id}"
+        >
+          Delete Achievement
+        </button>
+      </div>
+    `).join("");
+  }
+}
+
+
+// Add achievement
+if ($("achievementForm")) {
+  $("achievementForm").addEventListener("submit", function(event) {
+    event.preventDefault();
+
+    if (!currentUser || currentUser.role !== "admin") return;
+
+    const studentName = $("achievementStudent").value.trim();
+
+if (!studentName) {
+  $("achievementMessage").textContent = "Please enter student name.";
+  return;
+}
+
+    const newAchievement = {
+      id: Date.now(),
+      username: "",
+studentName: studentName,
+      title: $("achievementTitle").value.trim(),
+      category: $("achievementCategory").value,
+      date: $("achievementDate").value,
+      description: $("achievementDescription").value.trim()
+    };
+
+    achievements.push(newAchievement);
+
+    saveData(STORAGE.achievements, achievements);
+
+    $("achievementMessage").textContent =
+      "Achievement added successfully!";
+
+    $("achievementForm").reset();
+
+    renderAchievements();
+    renderDashboard();
+  });
+}
+
+
+// Delete achievement
+if ($("adminAchievementList")) {
+  $("adminAchievementList").addEventListener("click", function(event) {
+    const button = event.target.closest(".delete-achievement-btn");
+
+    if (!button || !currentUser || currentUser.role !== "admin") return;
+
+    const id = Number(button.dataset.id);
+
+    achievements = achievements.filter(
+      item => item.id !== id
+    );
+
+    saveData(STORAGE.achievements, achievements);
+
+    renderAchievements();
+    renderDashboard();
+  });
 }
