@@ -107,6 +107,14 @@
       </div>
 
       <div id="studentDetailsBox">
+       <div class="field">
+  <label for="registerAdmission">Admission Number</label>
+  <input
+    id="registerAdmission"
+    type="text"
+    placeholder="Enter your school admission number"
+  >
+</div>
         <div class="field">
           <label for="registerClass">Class</label>
           <input id="registerClass" type="text" placeholder="e.g. 9">
@@ -121,6 +129,16 @@
           <label for="registerRoll">Roll Number</label>
           <input id="registerRoll" type="text" placeholder="e.g. 01">
         </div>
+        <div class="field">
+  <label for="registerHouse">School House</label>
+  <select id="registerHouse">
+    <option value="">Select your house</option>
+    <option value="Saket">Green / Saket</option>
+    <option value="Nalanda">Red / Nalanda</option>
+    <option value="Vikramshila">Blue / Vikramshila</option>
+    <option value="Takshashila">Yellow / Takshashila</option>
+  </select>
+</div>
       </div>
 
       <div id="adminCodeBox" class="admin-code-box hidden">
@@ -198,6 +216,9 @@
         <button class="nav-btn active" data-page="dashboard" type="button">
           <span>📊</span><span>Dashboard</span>
         </button>
+        <button class="nav-btn student-only hidden" data-page="studentid" type="button">
+  <span>🪪</span><span>My Digital ID</span>
+</button>
 
         <button class="nav-btn" data-page="complaints" type="button">
           <span>🔴</span><span>Campus Issues</span>
@@ -354,6 +375,48 @@
     </article>
 
   </div>
+  <!-- FOUR SCHOOL HOUSES -->
+
+<div class="house-quotes-section">
+
+  <div class="house-quotes-heading">
+    <span class="eyebrow">SCHOOL SPIRIT</span>
+    <h2>Meet Our Four Houses</h2>
+    <p>Four houses. Four identities. One school family.</p>
+  </div>
+
+  <div class="house-quotes-grid">
+
+    <article class="house-quote-card saket-quote">
+      <span class="house-quote-icon">🟢</span>
+      <span class="house-quote-name">SAKET</span>
+      <span class="house-quote-colour">GREEN HOUSE</span>
+      <p>“The longest journey starts with single step.”</p>
+    </article>
+
+    <article class="house-quote-card nalanda-quote">
+      <span class="house-quote-icon">🔴</span>
+      <span class="house-quote-name">NALANDA</span>
+      <span class="house-quote-colour">RED HOUSE</span>
+      <p>“It is finer to serve somebody else than to serve oneself.”</p>
+    </article>
+
+    <article class="house-quote-card vikramshila-quote">
+      <span class="house-quote-icon">🔵</span>
+      <span class="house-quote-name">VIKRAMSHILA</span>
+      <span class="house-quote-colour">BLUE HOUSE</span>
+      <p>“Let us keep the fire of love for India burning always.”</p>
+    </article>
+
+    <article class="house-quote-card takshashila-quote">
+      <span class="house-quote-icon">🟡</span>
+      <span class="house-quote-name">TAKSHASHILA</span>
+      <span class="house-quote-colour">YELLOW HOUSE</span>
+      <p>“In the middle of difficulty lies opportunity.”</p>
+    </article>
+
+  </div>
+</div>
 </section>
 
         <!-- MY ACTIVITY -->
@@ -431,6 +494,91 @@
         </div>
 
       </section>
+      <!-- STUDENT DIGITAL ID -->
+
+<section id="studentid" class="page student-only hidden">
+
+  <div class="page-heading">
+    <p class="eyebrow">STUDENT IDENTITY</p>
+    <h1>My Digital ID 🪪</h1>
+    <p>Your official digital student identity card.</p>
+  </div>
+
+  <div class="content-card student-id-wrapper">
+
+    <div id="studentIdCard" class="student-id-card">
+
+      <div class="student-id-header">
+        <div class="student-id-logo-placeholder">
+          <span>🎓</span>
+        </div>
+
+        <div class="student-id-school">
+          <h2>SCOTTISH PUBLIC SCHOOL</h2>
+          <p>KATIHAR</p>
+          <span>STUDENT IDENTITY CARD</span>
+        </div>
+      </div>
+
+      <div class="student-id-body">
+
+        <div class="student-id-photo">
+          <span>👤</span>
+          <small>STUDENT</small>
+        </div>
+
+        <div class="student-id-details">
+
+          <h2 id="idStudentName">Student Name</h2>
+
+          <div class="student-id-number">
+            <span>ADM NO</span>
+            <strong id="idAdmissionNumber">—</strong>
+          </div>
+
+          <div class="student-id-info-grid">
+
+            <div>
+              <small>CLASS & SECTION</small>
+              <strong id="idClassSection">—</strong>
+            </div>
+
+            <div>
+              <small>ROLL NUMBER</small>
+              <strong id="idRollNumber">—</strong>
+            </div>
+
+            <div>
+              <small>HOUSE</small>
+              <strong id="idHouseName">—</strong>
+            </div>
+
+          </div>
+
+        </div>
+
+      </div>
+
+      <div id="idHouseStrip" class="student-id-house-strip">
+        SCHOOL PRIDE • STUDENT IDENTITY
+      </div>
+
+      <div class="student-id-footer">
+        <span>SCOTTISH PUBLIC SCHOOL, KATIHAR</span>
+        <span>STUDENT</span>
+      </div>
+
+    </div>
+
+    <div class="student-id-actions">
+      <button type="button" id="printStudentIdBtn" class="primary-btn">
+        🖨️ Print Student ID
+      </button>
+    </div>
+
+  </div>
+
+</section>
 
       <!-- CAMPUS ISSUES -->
 

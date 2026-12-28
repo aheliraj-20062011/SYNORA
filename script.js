@@ -15,6 +15,42 @@ const STORAGE = {
   clubs: "synora_clubs",
   timetable: "synora_timetable"
 };
+// SYNORA SCHOOL HOUSES
+
+const SYNORA_HOUSES = [
+  {
+    value: "Saket",
+    label: "Green / Saket",
+    color: "#16a34a",
+    keys: ["green", "saket"]
+  },
+  {
+    value: "Nalanda",
+    label: "Red / Nalanda",
+    color: "#ef4444",
+    keys: ["red", "nalanda"]
+  },
+  {
+    value: "Vikramshila",
+    label: "Blue / Vikramshila",
+    color: "#3b82f6",
+    keys: ["blue", "vikramshila"]
+  },
+  {
+    value: "Takshashila",
+    label: "Yellow / Takshashila",
+    color: "#eab308",
+    keys: ["yellow", "takshashila"]
+  }
+];
+
+function findSynoraHouse(value) {
+  const text = String(value || "").toLowerCase();
+
+  return SYNORA_HOUSES.find(house =>
+    house.keys.some(key => text.includes(key))
+  ) || null;
+}
 
 function readData(key, fallback = []) {
   try {
@@ -432,6 +468,7 @@ $("registerForm").addEventListener("submit", event => {
   const studentClass = $("registerClass").value.trim();
   const section = $("registerSection").value.trim();
   const rollNumber = $("registerRoll").value.trim();
+  const studentHouse = $("registerHouse").value;
 
   $("registerMessage").classList.remove("success");
 
@@ -455,10 +492,10 @@ $("registerForm").addEventListener("submit", event => {
     return;
   }
 
-  if (role === "student" && (!studentClass || !section || !rollNumber)) {
-    showMessage("registerMessage", "Please enter Class, Section and Roll Number.", false, 0);
-    return;
-  }
+  if (role === "student" && (!studentClass || !section || !rollNumber || !studentHouse)) {
+  showMessage("registerMessage", "Please enter Class, Section, Roll Number and House.", false, 0);
+  return;
+}
 
   if (role === "admin" && $("adminCode").value !== ADMIN_CODE) {
     showMessage("registerMessage", "Incorrect admin access code. Admin account not created.", false, 0);
@@ -476,7 +513,10 @@ $("registerForm").addEventListener("submit", event => {
     section: role === "student" ? section : "",
     rollNumber: role === "student" ? rollNumber : "",
 
-    studentId: role === "student" ? "SPS-" + Date.now() : ""
+    studentId: role === "student"
+  ? $("registerAdmission").value.trim()
+  : "",
+    house: role === "student" ? studentHouse : ""
   };
 
   accounts.push(newAccount);
@@ -501,6 +541,7 @@ function toggleStudentRegistrationFields() {
   $("registerClass").required = isStudent;
   $("registerSection").required = isStudent;
   $("registerRoll").required = isStudent;
+  $("registerHouse").required = isStudent;
 }
 
 $("registerRole").addEventListener("change", toggleStudentRegistrationFields);
@@ -553,6 +594,12 @@ function openApp() {
       currentUser.role !== "admin"
     );
   });
+  document.querySelectorAll(".student-only").forEach(element => {
+  element.classList.toggle(
+    "hidden",
+    currentUser.role !== "student"
+  );
+});
 
   renderAll();
   showPage("dashboard");
@@ -597,6 +644,12 @@ function showPage(page) {
   ) {
     return;
   }
+  if (
+  selected.classList.contains("student-only") &&
+  currentUser.role !== "student"
+) {
+  return;
+}
 
   document.querySelectorAll(".page").forEach(section => {
     section.classList.remove("active");
@@ -1296,11 +1349,20 @@ function renderAccounts() {
   }
 
   $("accountList").innerHTML = accounts.map(account => {
-    const isCurrentAccount = account.username === currentUser.username;
-    const nextRole = account.role === "admin" ? "student" : "admin";
+
+    const isCurrentAccount =
+      account.username === currentUser.username;
+
+    const nextRole =
+      account.role === "admin" ? "student" : "admin";
+
+    const assignedHouse = findSynoraHouse(
+      account.house || account.houseName
+    );
 
     return `
       <article class="record account-record">
+
         <div class="account-details">
 
           <h3>${escapeHTML(account.name)}</h3>
@@ -1311,50 +1373,109 @@ function renderAccounts() {
 
           ${
             account.role === "student" ? `
-              <p><strong>Class:</strong> ${escapeHTML(account.studentClass || "Not provided")}</p>
-              <p><strong>Section:</strong> ${escapeHTML(account.section || "Not provided")}</p>
-              <p><strong>Roll Number:</strong> ${escapeHTML(account.rollNumber || "Not provided")}</p>
-              <p><strong>Student ID:</strong> ${escapeHTML(account.studentId || "Not generated")}</p>
+
+              <p><strong>Class:</strong>
+                ${escapeHTML(account.studentClass || "Not provided")}
+              </p>
+
+              <p><strong>Section:</strong>
+                ${escapeHTML(account.section || "Not provided")}
+              </p>
+
+              <p><strong>Roll Number:</strong>
+                ${escapeHTML(account.rollNumber || "Not provided")}
+              </p>
+
+              <p><strong>Student ID:</strong>
+                ${escapeHTML(account.studentId || "Not generated")}
+              </p>
+
+              <p><strong>House:</strong>
+                ${assignedHouse ? assignedHouse.label : "Not assigned"}
+              </p>
+
+              <div class="account-house-control">
+
+                <select
+                  data-house-select="${account.id}"
+                  aria-label="Assign student house"
+                >
+                  <option value="">Choose House</option>
+
+                  ${SYNORA_HOUSES.map(house => `
+                    <option
+                      value="${house.value}"
+                      ${assignedHouse?.value === house.value ? "selected" : ""}
+                    >
+                      ${house.label}
+                    </option>
+                  `).join("")}
+
+                </select>
+
+                <button
+                  type="button"
+                  data-save-house="${account.id}"
+                >
+                  Save House
+                </button>
+
+              </div>
+
             ` : ""
           }
 
-          ${isCurrentAccount
-            ? '<span class="account-self-note">Your current account</span>'
-            : ""
+          ${
+            isCurrentAccount
+              ? '<span class="account-self-note">Your current account</span>'
+              : ""
           }
 
         </div>
 
         ${!isCurrentAccount ? `
+
           <div class="record-actions">
+
             <button type="button" data-toggle-role="${account.id}">
               Change to ${nextRole === "admin" ? "Admin" : "Student"}
             </button>
 
-            <button type="button" class="btn-danger"
-              data-delete-account="${account.id}">
+            <button
+              type="button"
+              class="btn-danger"
+              data-delete-account="${account.id}"
+            >
               Unregister Account
             </button>
+
           </div>
+
         ` : ""}
 
       </article>
     `;
   }).join("") || "<p>No accounts found.</p>";
 
+
+  // CHANGE ACCOUNT ROLE
+
   $("accountList").querySelectorAll("[data-toggle-role]").forEach(button => {
+
     button.addEventListener("click", () => {
+
       if (currentUser?.role !== "admin") return;
 
-      const target = accounts.find(
-        a => a.id === Number(button.dataset.toggleRole)
+      const target = accounts.find(a =>
+        a.id === Number(button.dataset.toggleRole)
       );
 
       if (!target || target.username === currentUser.username) return;
 
-      const nextRole = target.role === "admin" ? "student" : "admin";
+      const nextRole =
+        target.role === "admin" ? "student" : "admin";
 
-      if (!confirm(`Change ${target.username}'s account role to ${nextRole}?`)) return;
+      if (!confirm(`Change ${target.username}'s role to ${nextRole}?`)) return;
 
       const adminCount = accounts.filter(a => a.role === "admin").length;
 
@@ -1364,22 +1485,30 @@ function renderAccounts() {
       }
 
       target.role = nextRole;
+
       saveData(STORAGE.accounts, accounts);
       renderAll();
+
     });
+
   });
 
+
+  // DELETE ACCOUNT
+
   $("accountList").querySelectorAll("[data-delete-account]").forEach(button => {
+
     button.addEventListener("click", () => {
+
       if (currentUser?.role !== "admin") return;
 
-      const target = accounts.find(
-        a => a.id === Number(button.dataset.deleteAccount)
+      const target = accounts.find(a =>
+        a.id === Number(button.dataset.deleteAccount)
       );
 
       if (!target || target.username === currentUser.username) return;
 
-      if (!confirm(`Unregister "${target.username}"? This permanently removes the account from this browser's SYNORA data.`)) return;
+      if (!confirm(`Unregister "${target.username}"? This removes the account from this browser's SYNORA data.`)) return;
 
       const adminCount = accounts.filter(a => a.role === "admin").length;
 
@@ -1389,10 +1518,47 @@ function renderAccounts() {
       }
 
       accounts = accounts.filter(a => a.id !== target.id);
+
       saveData(STORAGE.accounts, accounts);
       renderAll();
+
     });
+
   });
+
+
+  // ASSIGN HOUSE TO EXISTING STUDENTS
+
+  $("accountList").querySelectorAll("[data-save-house]").forEach(button => {
+
+    button.addEventListener("click", () => {
+
+      if (currentUser?.role !== "admin") return;
+
+      const target = accounts.find(a =>
+        a.id === Number(button.dataset.saveHouse)
+      );
+
+      const select = button.closest(".record")
+        ?.querySelector("[data-house-select]");
+
+      if (!target || !select || !select.value) {
+        alert("Please select a house first.");
+        return;
+      }
+
+      target.house = select.value;
+
+      saveData(STORAGE.accounts, accounts);
+
+      alert("Student house updated successfully!");
+
+      renderAll();
+
+    });
+
+  });
+
 }
 
 
@@ -1530,9 +1696,10 @@ function renderDashboard() {
     `).join("") || "<p>No upcoming events available.</p>";
       renderAnalytics();
 }
-// ======================================
-// SYNORA ANALYTICS ENGINE
-// ======================================
+
+// ==========================================
+// SYNORA PROFESSIONAL ANALYTICS ENGINE 2.0
+// ==========================================
 
 function renderAnalytics() {
   renderComplaintAnalytics();
@@ -1541,63 +1708,199 @@ function renderAnalytics() {
 }
 
 
-// 1. COMPLAINT STATUS CHART
+// ==========================================
+// 1. PROFESSIONAL DOUGHNUT CHART
+// ==========================================
 
 function renderComplaintAnalytics() {
+
   const container = $("complaintAnalytics");
   if (!container) return;
 
   if (!complaints.length) {
-    container.innerHTML =
-      '<p class="analytics-empty">No complaint data available yet.</p>';
+    container.innerHTML = `
+      <p class="analytics-empty">
+        No complaint data available yet.
+      </p>
+    `;
     return;
   }
 
   const statuses = {};
 
   complaints.forEach(item => {
-    const status = item.status || "Unknown";
-    statuses[status] = (statuses[status] || 0) + 1;
+
+    const label = String(item.status || "Unknown").trim();
+    const key = label.toLowerCase();
+
+    if (!statuses[key]) {
+      statuses[key] = {
+        label,
+        count: 0
+      };
+    }
+
+    statuses[key].count++;
+
   });
 
-  const colors = [
-    "yellow", "blue", "green", "red", "purple", "orange"
-  ];
+  const entries = Object.values(statuses);
 
-  const entries = Object.entries(statuses);
+  const colors = {
+    "pending": "#f59e0b",
+    "in progress": "#3b82f6",
+    "resolved": "#22c55e"
+  };
 
-  container.innerHTML = entries.map(([status, count], index) => {
-    const percentage = (count / complaints.length) * 100;
+  const circumference = 2 * Math.PI * 52;
+
+  let offset = 0;
+
+  const segments = entries.map(item => {
+
+    const percentage = item.count / complaints.length;
+    const dash = circumference * percentage;
+
+    const color =
+      colors[item.label.toLowerCase()] || "#8b5cf6";
+
+    const circle = `
+      <circle
+        cx="80"
+        cy="80"
+        r="52"
+        fill="none"
+        stroke="${color}"
+        stroke-width="16"
+        stroke-dasharray="${dash} ${circumference - dash}"
+        stroke-dashoffset="${-offset}"
+      />
+    `;
+
+    offset += dash;
+
+    return circle;
+
+  }).join("");
+
+  const legend = entries.map(item => {
+
+    const color =
+      colors[item.label.toLowerCase()] || "#8b5cf6";
+
+    const percentage =
+      Math.round((item.count / complaints.length) * 100);
 
     return `
-      <div class="analytics-row">
-        <div class="analytics-label">
-          <span>${escapeHTML(status)}</span>
-          <strong>${count}</strong>
+      <div class="synora-legend-item">
+
+        <span
+          class="synora-legend-dot"
+          style="--legend-color:${color}"
+        ></span>
+
+        <div>
+          <strong>${escapeHTML(item.label)}</strong>
+          <small>${item.count} complaints · ${percentage}%</small>
         </div>
 
-        <div class="analytics-track">
-          <div class="analytics-fill ${colors[index % colors.length]}"
-            style="width:${percentage}%">
-          </div>
-        </div>
       </div>
     `;
+
   }).join("");
+
+  container.innerHTML = `
+
+    <div class="synora-donut-layout">
+
+      <div class="synora-donut-wrap">
+
+        <svg
+          class="synora-donut-svg"
+          viewBox="0 0 160 160"
+          role="img"
+          aria-label="Complaint status doughnut chart"
+        >
+
+          <circle
+            class="synora-donut-track"
+            cx="80"
+            cy="80"
+            r="52"
+          />
+
+          <g transform="rotate(-90 80 80)">
+            ${segments}
+          </g>
+
+          <text
+            x="80"
+            y="76"
+            class="synora-donut-total"
+          >${complaints.length}</text>
+
+          <text
+            x="80"
+            y="98"
+            class="synora-donut-caption"
+          >Complaints</text>
+
+        </svg>
+
+      </div>
+
+      <div class="synora-donut-legend">
+        ${legend}
+      </div>
+
+    </div>
+
+  `;
+
 }
 
 
-// 2. CAMPUS ACTIVITY CHART
+// ==========================================
+// 2. PROFESSIONAL ACTIVITY BAR CHART
+// ==========================================
 
 function renderActivityAnalytics() {
+
   const container = $("activityAnalytics");
   if (!container) return;
 
   const activities = [
-    { name: "Complaints", count: complaints.length, color: "blue" },
-    { name: "Suggestions", count: suggestions.length, color: "purple" },
-    { name: "Events", count: events.length, color: "green" },
-    { name: "Announcements", count: announcements.length, color: "orange" }
+
+    {
+      name: "Issues",
+      count: complaints.length,
+      color: "#3b82f6"
+    },
+
+    {
+      name: "Suggestions",
+      count: suggestions.length,
+      color: "#8b5cf6"
+    },
+
+    {
+      name: "Events",
+      count: events.length,
+      color: "#f97316"
+    },
+
+    {
+      name: "Announcements",
+      count: announcements.length,
+      color: "#eab308"
+    },
+
+    {
+      name: "Registrations",
+      count: eventRegistrations.length,
+      color: "#14b8a6"
+    }
+
   ];
 
   const maximum = Math.max(
@@ -1605,110 +1908,317 @@ function renderActivityAnalytics() {
     1
   );
 
-  container.innerHTML = activities.map(item => {
-    const percentage = (item.count / maximum) * 100;
+  const total = activities.reduce(
+    (sum, item) => sum + item.count,
+    0
+  );
+
+  const bars = activities.map(item => {
+
+    const percentage = item.count === 0
+      ? 0
+      : Math.max(5, (item.count / maximum) * 100);
 
     return `
-      <div class="analytics-row">
-        <div class="analytics-label">
-          <span>${item.name}</span>
-          <strong>${item.count}</strong>
+
+      <div class="synora-bar-column">
+
+        <strong class="synora-bar-value">
+          ${item.count}
+        </strong>
+
+        <div class="synora-bar-track">
+
+          <span
+            class="synora-bar-fill"
+            style="
+              height:${percentage}%;
+              --bar-color:${item.color};
+            "
+          ></span>
+
         </div>
 
-        <div class="analytics-track">
-          <div class="analytics-fill ${item.color}"
-            style="width:${percentage}%">
-          </div>
-        </div>
+        <span class="synora-bar-label">
+          ${item.name}
+        </span>
+
       </div>
+
     `;
+
   }).join("");
+
+  container.innerHTML = `
+
+    <div class="synora-chart-summary">
+      <div>
+        <small>Total recorded items</small>
+        <strong>${total}</strong>
+      </div>
+
+      <span class="synora-live-label">
+        ● Live data
+      </span>
+    </div>
+
+    <div
+      class="synora-activity-chart"
+      role="img"
+      aria-label="Bar chart comparing school activity records"
+    >
+
+      <div class="synora-bars">
+        ${bars}
+      </div>
+
+    </div>
+
+  `;
+
 }
 
 
-// 3. HOUSE-WISE PARTICIPATION
+// ==========================================
+// 3. HOUSE-WISE PARTICIPATION CHART
+// ==========================================
 
 function renderHouseAnalytics() {
+
   const container = $("houseAnalytics");
   if (!container) return;
 
-  const houses = [
-    { name: "Green / Saket", keys: ["green", "saket"], color: "green" },
-    { name: "Red / Nalanda", keys: ["red", "nalanda"], color: "red" },
-    { name: "Blue / Vikramshila", keys: ["blue", "vikramshila"], color: "blue" },
-    { name: "Yellow / Takshashila", keys: ["yellow", "takshashila"], color: "yellow" }
+  const counts = {};
+
+  SYNORA_HOUSES.forEach(house => {
+    counts[house.value] = 0;
+  });
+
+  const assignedStudents = accounts.filter(account =>
+    account.role === "student" &&
+    findSynoraHouse(account.house || account.houseName)
+  ).length;
+
+  const studentAccountsWithoutHouse = accounts.filter(account =>
+    account.role === "student" &&
+    !findSynoraHouse(account.house || account.houseName)
+  ).length;
+
+
+  // Anonymous suggestions are excluded because
+  // their student identity is not stored.
+
+  const activityRecords = [
+
+    ...complaints,
+
+    ...suggestions.filter(item =>
+      !item.isAnonymous && item.username
+    ),
+
+    ...eventRegistrations
+
   ];
 
-  const counts = {
-    green: 0,
-    red: 0,
-    blue: 0,
-    yellow: 0
-  };
 
-  function findHouse(record) {
+  activityRecords.forEach(record => {
+
     const account = accounts.find(user =>
       user.username === record.username
     );
 
-    const houseValue = String(
+    const house = findSynoraHouse(
       record.house ||
       record.houseName ||
       account?.house ||
-      account?.houseName ||
-      ""
-    ).toLowerCase();
-
-    return houses.find(house =>
-      house.keys.some(key => houseValue.includes(key))
+      account?.houseName
     );
-  }
-
-  const activityRecords = [
-    ...complaints,
-    ...suggestions,
-    ...(Array.isArray(eventRegistrations) ? eventRegistrations : [])
-  ];
-
-  activityRecords.forEach(record => {
-    const house = findHouse(record);
 
     if (house) {
-      counts[house.color]++;
+      counts[house.value]++;
     }
+
   });
+
+
+  // Show guidance if no student house has been assigned.
+
+  if (assignedStudents === 0) {
+
+    container.innerHTML = `
+
+      <div class="house-data-notice">
+
+        <span>🏠</span>
+
+        <h3>House data is not available yet</h3>
+
+        <p>
+          Open Admin Panel → Registered Accounts
+          and assign a house to each student.
+          The comparison chart will update automatically.
+        </p>
+
+      </div>
+
+    `;
+
+    return;
+
+  }
+
 
   const maximum = Math.max(
     ...Object.values(counts),
     1
   );
 
+  const totalActivities = Object.values(counts).reduce(
+    (sum, value) => sum + value,
+    0
+  );
+
+
+  const houseRows = SYNORA_HOUSES.map(house => {
+
+    const count = counts[house.value];
+
+    const percentage = count === 0
+      ? 0
+      : Math.max(5, (count / maximum) * 100);
+
+    return `
+
+      <div class="synora-house-row">
+
+        <div class="synora-house-info">
+
+          <span
+            class="synora-house-dot"
+            style="--house-color:${house.color}"
+          ></span>
+
+          <strong>${house.label}</strong>
+
+          <span class="synora-house-count">
+            ${count}
+          </span>
+
+        </div>
+
+        <div class="synora-house-track">
+
+          <span
+            class="synora-house-fill"
+            style="
+              width:${percentage}%;
+              --house-color:${house.color};
+            "
+          ></span>
+
+        </div>
+
+      </div>
+
+    `;
+
+  }).join("");
+
+
   container.innerHTML = `
-    <div class="house-chart-grid">
-      ${houses.map(house => {
-        const count = counts[house.color];
-        const percentage = (count / maximum) * 100;
 
-        return `
-          <div class="house-chart-item house-${house.color}">
-            <h4>${house.name}</h4>
+    <div class="synora-chart-summary">
 
-            <div class="house-number">${count}</div>
+      <div>
+        <small>House-linked activity records</small>
+        <strong>${totalActivities}</strong>
+      </div>
 
-            <div class="analytics-track">
-              <div class="analytics-fill ${house.color}"
-                style="width:${percentage}%">
-              </div>
-            </div>
+      <span class="synora-live-label">
+        ${assignedStudents} students assigned
+      </span>
 
-            <p class="analytics-subtitle">
-              ${count === 1 ? "Activity record" : "Activity records"}
-            </p>
-          </div>
-        `;
-      }).join("")}
     </div>
+
+    <div class="synora-house-chart">
+
+      ${houseRows}
+
+    </div>
+
+    ${
+      studentAccountsWithoutHouse > 0
+        ? `
+          <p class="house-data-note">
+            ${studentAccountsWithoutHouse}
+            student account(s) still need a house assignment.
+          </p>
+        `
+        : ""
+    }
+
   `;
+
+}
+// =====================================
+// STUDENT DIGITAL ID CARD
+// =====================================
+
+function renderStudentDigitalID() {
+  if (!currentUser || currentUser.role !== "student") return;
+
+  const card = $("studentIdCard");
+  if (!card) return;
+
+  // Generate an admission number for older accounts if missing.
+  $("idAdmissionNumber").textContent =
+  currentUser.studentId || "Not assigned";
+
+  const house = findSynoraHouse(
+    currentUser.house || currentUser.houseName
+  );
+
+  $("idStudentName").textContent =
+    currentUser.name || "Student Name";
+
+  $("idAdmissionNumber").textContent =
+    currentUser.studentId || "Not assigned";
+
+  $("idClassSection").textContent =
+    `${currentUser.studentClass || "—"} - ${currentUser.section || "—"}`;
+
+  $("idRollNumber").textContent =
+    currentUser.rollNumber || "—";
+
+  $("idHouseName").textContent =
+    house ? house.value : "Not assigned";
+
+  const houseStrip = $("idHouseStrip");
+
+  if (houseStrip) {
+    houseStrip.style.backgroundColor =
+      house ? house.color : "#334155";
+
+    houseStrip.textContent = house
+      ? `${house.value.toUpperCase()} HOUSE • SCHOOL PRIDE`
+      : "SCHOOL PRIDE • STUDENT IDENTITY";
+  }
+
+  card.style.setProperty(
+    "--id-house-color",
+    house ? house.color : "#334155"
+  );
+}
+
+// PRINT STUDENT DIGITAL ID
+
+if ($("printStudentIdBtn")) {
+  $("printStudentIdBtn").addEventListener("click", () => {
+    if (!currentUser || currentUser.role !== "student") return;
+
+    renderStudentDigitalID();
+    window.print();
+  });
 }
 // RENDER ALL
 
@@ -1730,6 +2240,7 @@ function renderAll() {
   // EVENT REGISTRATIONS
   renderMyEventRegistrations();
   renderAdminEventRegistrations();
+  renderStudentDigitalID();
 }
 
 // SAFE TEXT DISPLAY
