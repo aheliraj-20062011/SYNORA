@@ -1,4 +1,4 @@
-```html
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -1101,52 +1101,97 @@
 
       </section>
 
-      <!-- SYNORA AI -->
+<!-- SYNORA AI -->
+<section id="assistant" class="page">
 
-      <section id="assistant" class="page">
+  <div class="page-heading">
+    <p class="eyebrow">INTELLIGENCE • POWERED BY GEMINI</p>
+    <h1>SYNORA AI <span>✦</span></h1>
+    <p>Your intelligent companion for school, learning and beyond.</p>
+  </div>
 
-        <div class="page-heading">
-          <p class="eyebrow">SMART ASSISTANT</p>
-          <h1>SYNORA Intelligence</h1>
-          <p>Your school information assistant.</p>
+  <div class="synora-ai-container">
+
+    <div class="synora-ai-header">
+      <div class="synora-ai-brand">
+        <div class="synora-ai-logo">✦</div>
+        <div>
+          <h2>SYNORA AI</h2>
+          <p><span class="ai-online-dot"></span> AI Assistant Online</p>
         </div>
+      </div>
+      <button type="button" id="clearAIChat" class="ai-clear-btn">
+        Clear Chat
+      </button>
+    </div>
 
-        <div class="chat-box">
+    <div class="synora-ai-welcome">
+      <div class="ai-welcome-icon">✧</div>
+      <p class="ai-welcome-label">WELCOME TO SYNORA</p>
+      <h2>How can I help you today?</h2>
+      <p>
+        Ask questions, explore ideas, learn new things
+        and discover more with your intelligent assistant.
+      </p>
+    </div>
 
-          <div class="chat-header">
+    <div class="ai-suggestions">
+      <button type="button" class="ai-suggestion" data-question="Help me understand a science topic.">
+        <span>⚛️</span>
+        <strong>Science Help</strong>
+        <small>Understand concepts</small>
+      </button>
 
-            <div class="chat-header-info">
-              <div class="ai-avatar">✦</div>
-              <div>
-                <strong>SYNORA Intelligence</strong>
-                <small>Always ready to help</small>
-              </div>
-            </div>
+      <button type="button" class="ai-suggestion" data-question="Help me prepare for my exams.">
+        <span>📚</span>
+        <strong>Study Assistant</strong>
+        <small>Prepare and revise</small>
+      </button>
 
-            <div class="chat-chips">
-              <button type="button" class="chip-btn" data-prompt="Latest announcements">Announcements</button>
-              <button type="button" class="chip-btn" data-prompt="Any school events?">Events</button>
-              <button type="button" class="chip-btn" data-prompt="Lost and found items">Lost &amp; Found</button>
-            </div>
+      <button type="button" class="ai-suggestion" data-question="Give me some creative project ideas for school.">
+        <span>💡</span>
+        <strong>Creative Ideas</strong>
+        <small>Explore new ideas</small>
+      </button>
 
-          </div>
+      <button type="button" class="ai-suggestion" data-question="Tell me how I can use SYNORA.">
+        <span>🏫</span>
+        <strong>About SYNORA</strong>
+        <small>Explore the platform</small>
+      </button>
+    </div>
 
-          <div id="chatMessages" class="chat-messages">
-            <div class="bot-message">
-              Hello! I am SYNORA Intelligence. Ask me about school announcements,
-              complaints, resources or events.
-            </div>
-          </div>
-
-          <form id="chatForm" class="chat-input">
-            <input id="chatInput" placeholder="Ask SYNORA something..." required>
-            <button class="primary-btn" type="submit">Send</button>
-          </form>
-
+    <div id="synoraAIChatMessages" class="synora-ai-messages">
+      <div class="synora-ai-message bot">
+        <div class="ai-message-avatar">✦</div>
+        <div class="ai-message-content">
+          Hello! I'm SYNORA AI. What would you like to explore today?
         </div>
+      </div>
+    </div>
 
-      </section>
+    <form id="synoraAIChatForm" class="synora-ai-input-area">
+      <input
+        type="text"
+        id="synoraAIInput"
+        placeholder="Ask SYNORA AI anything..."
+        autocomplete="off"
+        required
+      >
+      <button type="submit" id="synoraAISend">
+        <span>Send</span>
+        <span>➤</span>
+      </button>
+    </form>
 
+    <p class="synora-ai-disclaimer">
+      SYNORA AI can make mistakes. Verify important information.
+    </p>
+
+  </div>
+</section>
+
+      
       <!-- ADMIN PANEL -->
 
       <section id="admin" class="page admin-only hidden">

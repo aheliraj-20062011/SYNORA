@@ -1420,3 +1420,330 @@ body[data-theme="dark"] .module-icon.red { background: rgba(239,68,68,.2); color
     print-color-adjust: exact;
   }
 }
+
+/* =================================
+   SYNORA AI — PREMIUM DESIGN
+================================= */
+
+#assistant {
+  padding-bottom: 35px;
+}
+
+#assistant .page-heading h1 span {
+  color: #9878ff;
+}
+
+.synora-ai-container {
+  max-width: 1050px;
+  margin: 25px auto;
+  padding: 25px;
+  border-radius: 25px;
+  background: linear-gradient(145deg, #11182f, #1a2140);
+  border: 1px solid rgba(160, 145, 255, 0.22);
+  box-shadow: 0 20px 60px rgba(20, 20, 60, 0.18);
+  color: #f8f9ff;
+}
+
+.synora-ai-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid rgba(255,255,255,0.1);
+}
+
+.synora-ai-brand {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+}
+
+.synora-ai-logo {
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  border-radius: 15px;
+  background: linear-gradient(135deg, #8065f5, #bd82ff);
+  color: white;
+  font-size: 27px;
+  box-shadow: 0 5px 22px rgba(128,101,245,0.35);
+}
+
+.synora-ai-brand h2 {
+  margin: 0;
+  font-size: 19px;
+  letter-spacing: 0.5px;
+}
+
+.synora-ai-brand p {
+  margin: 5px 0 0;
+  color: #aeb9d7;
+  font-size: 12px;
+}
+
+.ai-online-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 5px;
+  border-radius: 50%;
+  background: #35d6a2;
+  box-shadow: 0 0 9px #35d6a2;
+}
+
+.ai-clear-btn {
+  padding: 10px 15px;
+  border: 1px solid rgba(255,255,255,0.15);
+  border-radius: 10px;
+  background: rgba(255,255,255,0.06);
+  color: #e6e9fa;
+  cursor: pointer;
+}
+
+.ai-clear-btn:hover {
+  background: rgba(255,255,255,0.13);
+}
+
+.synora-ai-welcome {
+  text-align: center;
+  padding: 38px 15px 25px;
+}
+
+.ai-welcome-icon {
+  width: 65px;
+  height: 65px;
+  display: grid;
+  place-items: center;
+  margin: 0 auto 16px;
+  border-radius: 21px;
+  background: linear-gradient(135deg, #8065f5, #c17aff);
+  font-size: 37px;
+  color: white;
+  box-shadow: 0 10px 35px rgba(128,101,245,0.3);
+}
+
+.ai-welcome-label {
+  color: #a88aff;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 2px;
+}
+
+.synora-ai-welcome h2 {
+  margin: 10px 0;
+  font-size: clamp(23px, 4vw, 32px);
+  color: #ffffff;
+}
+
+.synora-ai-welcome > p:last-child {
+  max-width: 530px;
+  margin: 0 auto;
+  color: #aeb9d7;
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.ai-suggestions {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+  margin: 10px 0 25px;
+}
+
+.ai-suggestion {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  min-height: 115px;
+  padding: 16px;
+  border: 1px solid rgba(255,255,255,0.09);
+  border-radius: 16px;
+  background: rgba(255,255,255,0.045);
+  color: #fff;
+  text-align: left;
+  cursor: pointer;
+  transition: 0.25s ease;
+}
+
+.ai-suggestion:hover {
+  transform: translateY(-4px);
+  border-color: #9278ff;
+  background: rgba(128,101,245,0.13);
+}
+
+.ai-suggestion span {
+  font-size: 22px;
+}
+
+.ai-suggestion strong {
+  font-size: 13px;
+}
+
+.ai-suggestion small {
+  color: #aeb9d7;
+  font-size: 11px;
+}
+
+.synora-ai-messages {
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+  max-height: 420px;
+  overflow-y: auto;
+  padding: 20px 5px;
+  border-top: 1px solid rgba(255,255,255,0.09);
+}
+
+.synora-ai-message {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.ai-message-avatar {
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #8065f5, #bd82ff);
+}
+
+.ai-message-content {
+  max-width: 85%;
+  padding: 13px 16px;
+  border-radius: 5px 15px 15px 15px;
+  background: #252f50;
+  color: #f0f2ff;
+  font-size: 14px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.synora-ai-message.user {
+  justify-content: flex-end;
+}
+
+.synora-ai-message.user .ai-message-content {
+  border-radius: 15px 5px 15px 15px;
+  background: linear-gradient(135deg, #6853db, #9272ed);
+}
+
+.synora-ai-input-area {
+  display: flex;
+  gap: 10px;
+  padding: 10px;
+  border: 1px solid rgba(174,155,255,0.3);
+  border-radius: 16px;
+  background: rgba(255,255,255,0.07);
+}
+
+.synora-ai-input-area input {
+  flex: 1;
+  min-width: 0;
+  padding: 13px;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: white;
+  font-size: 14px;
+}
+
+.synora-ai-input-area input::placeholder {
+  color: #aeb9d7;
+}
+
+.synora-ai-input-area button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 12px 19px;
+  border: none;
+  border-radius: 11px;
+  background: linear-gradient(135deg, #8065f5, #b17aff);
+  color: white;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.synora-ai-input-area button:hover {
+  filter: brightness(1.12);
+}
+
+.synora-ai-disclaimer {
+  margin: 14px 0 0;
+  color: #929dbd;
+  text-align: center;
+  font-size: 11px;
+}
+
+@media (max-width: 700px) {
+  .synora-ai-container {
+    padding: 15px;
+    border-radius: 18px;
+  }
+
+  .ai-suggestions {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .synora-ai-welcome {
+    padding: 28px 8px 20px;
+  }
+
+  .synora-ai-input-area button {
+    padding: 11px 13px;
+  }
+}
+
+@media (max-width: 380px) {
+  .synora-ai-header {
+    align-items: flex-start;
+  }
+
+  .ai-clear-btn {
+    padding: 8px;
+    font-size: 11px;
+  }
+}
+/* SYNORA AI THINKING ANIMATION */
+
+.ai-thinking {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 14px 18px;
+}
+
+.ai-thinking span {
+  width: 7px;
+  height: 7px;
+  background: #9b8cff;
+  border-radius: 50%;
+  animation: aiBounce 1s infinite ease-in-out;
+}
+
+.ai-thinking span:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.ai-thinking span:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+@keyframes aiBounce {
+  0%, 60%, 100% {
+    transform: translateY(0);
+    opacity: 0.5;
+  }
+
+  30% {
+    transform: translateY(-7px);
+    opacity: 1;
+  }
+}

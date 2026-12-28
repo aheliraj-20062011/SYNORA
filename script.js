@@ -217,16 +217,29 @@ if (!timetable || Object.keys(timetable).length === 0) {
 }
 
 
-let selectedTimetableDay = "Monday";
+const timetableDays = [
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday"
+];
+
+let selectedTimetableDay = (() => {
+  const today = new Date().toLocaleDateString("en-US", {
+    weekday: "long"
+  });
+
+  return timetableDays.includes(today) ? today : "Monday";
+})();
+
 
 function renderTimetable() {
   const container = $("timetableDisplay");
   if (!container) return;
 
-  const days = [
-    "Monday", "Tuesday", "Wednesday",
-    "Thursday", "Friday", "Saturday"
-  ];
+  const days = timetableDays;
 
   if (!days.includes(selectedTimetableDay)) {
     selectedTimetableDay = "Monday";
@@ -234,6 +247,7 @@ function renderTimetable() {
 
   const subjects = timetable[selectedTimetableDay] || [];
 
+  // Escape HTML safely
   const escapeHTML = value =>
     String(value).replace(/[&<>"']/g, char => ({
       "&": "&amp;",
@@ -243,6 +257,9 @@ function renderTimetable() {
       "'": "&#39;"
     })[char]);
 
+ 
+
+  // Day buttons
   const dayButtons = days.map(day => `
     <button
       type="button"
@@ -255,6 +272,7 @@ function renderTimetable() {
     </button>
   `).join("");
 
+  // Schedule
   let scheduleHTML = "";
 
   if (subjects.length === 0) {
@@ -287,18 +305,17 @@ function renderTimetable() {
           <div class="period-number">
             ${String(index + 1).padStart(2, "0")}
           </div>
-
           <div class="period-details">
             <small>PERIOD ${index + 1}</small>
             <h3>${safeSubject || "Not assigned"}</h3>
           </div>
-
           <span class="period-arrow">›</span>
         </div>
       `;
     });
   }
 
+  // Display
   container.innerHTML = `
     <div class="timetable-overview">
       <div>
@@ -306,7 +323,6 @@ function renderTimetable() {
         <h2>${selectedTimetableDay}'s Schedule</h2>
         <p>Class 9E · Your daily learning plan</p>
       </div>
-
       <div class="timetable-total">
         <strong>${subjects.length}</strong>
         <span>Periods</span>
@@ -317,13 +333,12 @@ function renderTimetable() {
       ${dayButtons}
     </div>
 
+
     <div class="timetable-schedule">
       ${scheduleHTML}
     </div>
   `;
 }
-
-// Day tab click handler — add only once
 $("timetableDisplay")?.addEventListener("click", event => {
   const button = event.target.closest("[data-timetable-day]");
   if (!button) return;
@@ -331,7 +346,6 @@ $("timetableDisplay")?.addEventListener("click", event => {
   selectedTimetableDay = button.dataset.timetableDay;
   renderTimetable();
 });
-
 
 
 
@@ -696,14 +710,7 @@ document.querySelectorAll("[data-jump]").forEach(button => {
   });
 });
 
-document.querySelectorAll(".chip-btn[data-prompt]").forEach(chip => {
-  chip.addEventListener("click", () => {
-    if (!currentUser) return;
-    const question = chip.dataset.prompt;
-    addChatMessage(question, "user-message");
-    addChatMessage(getAIResponse(question), "bot-message");
-  });
-});
+
 
 function statusClass(status) {
   const s = String(status || "").toLowerCase();
@@ -1273,70 +1280,6 @@ function renderEvents() {
 }
 
 
-// SYNORA INTELLIGENCE
-
-$("chatForm").addEventListener("submit", event => {
-  event.preventDefault();
-
-  if (!currentUser) return;
-
-  const question = $("chatInput").value.trim();
-  if (!question) return;
-
-  addChatMessage(question, "user-message");
-  addChatMessage(getAIResponse(question), "bot-message");
-
-  $("chatInput").value = "";
-});
-
-function addChatMessage(message, className) {
-  const div = document.createElement("div");
-  div.className = className;
-  div.textContent = message;
-
-  $("chatMessages").appendChild(div);
-  $("chatMessages").scrollTop = $("chatMessages").scrollHeight;
-}
-
-function getAIResponse(question) {
-  const q = question.toLowerCase();
-
-  if (q.includes("announcement")) {
-    return announcements.length
-      ? `There ${announcements.length === 1 ? "is" : "are"} ${pluralize(announcements.length, "announcement")}. Latest: ${announcements[0].title}`
-      : "There are no announcements at the moment.";
-  }
-
-  if (q.includes("complaint")) {
-    return `There ${complaints.length === 1 ? "is" : "are"} ${pluralize(complaints.length, "complaint")} recorded.`;
-  }
-
-  if (q.includes("event")) {
-    return events.length
-      ? `There ${events.length === 1 ? "is" : "are"} ${pluralize(events.length, "school event")} listed. Next up: ${events[0].title} (${formatDate(events[0].date)}).`
-      : "There are no events listed yet.";
-  }
-
-  if (q.includes("lost") || q.includes("found")) {
-    return lostItems.length
-      ? `There ${lostItems.length === 1 ? "is" : "are"} ${pluralize(lostItems.length, "Lost & Found post")}. Latest: ${lostItems[0].title} (${lostItems[0].status}).`
-      : "There are no Lost & Found posts at the moment.";
-  }
-
-  if (q.includes("resource") || q.includes("study")) {
-    return "Visit Learning Resources to explore study materials, mathematics, science and general knowledge.";
-  }
-
-  if (q.includes("hello") || q.includes("hi")) {
-    return `Hello ${currentUser.name}! How can I help you?`;
-  }
-
-  if (q.includes("help")) {
-    return "Ask me about announcements, complaints, events, resources or Lost & Found.";
-  }
-
-  return "I am SYNORA Intelligence, your school information assistant. Try asking about announcements, complaints, events, resources or Lost & Found.";
-}
 
 // ADMIN ACCOUNTS
 
@@ -1564,6 +1507,7 @@ function renderAccounts() {
 
 // INTERACTIVE RESOURCE & CLUB MODAL
 
+
 function openModuleModal(card) {
   const title = card.querySelector("h3")?.textContent || "Details";
   const desc = card.querySelector("p")?.textContent || "";
@@ -1587,31 +1531,28 @@ function openModuleModal(card) {
     joinBtn.type = "button";
     joinBtn.className = "primary-btn";
     joinBtn.textContent = isJoined ? "Joined ✓ (Leave Club)" : "Join Club";
+
     joinBtn.addEventListener("click", () => {
       let updated = getJoinedClubs();
       updated = updated.includes(title)
         ? updated.filter(c => c !== title)
         : [...updated, title];
+
       setJoinedClubs(updated);
-      joinBtn.textContent = updated.includes(title) ? "Joined ✓ (Leave Club)" : "Join Club";
+      joinBtn.textContent = updated.includes(title)
+        ? "Joined ✓ (Leave Club)"
+        : "Join Club";
+
       renderClubCounts();
       renderClubMemberDetails(title);
     });
+
     actions.appendChild(joinBtn);
-  } else {
-    const askBtn = document.createElement("button");
-    askBtn.type = "button";
-    askBtn.className = "primary-btn";
-    askBtn.textContent = "Ask SYNORA AI";
-    askBtn.addEventListener("click", () => {
-      closeModal();
-      showPage("assistant");
-    });
-    actions.appendChild(askBtn);
   }
 
   $("detailModal").classList.remove("hidden");
 }
+
 
 function renderClubMemberDetails(title) {
   const members = getClubMembers(title);
@@ -3258,4 +3199,196 @@ if ($("adminAchievementList")) {
     renderAchievements();
     renderDashboard();
   });
+}
+
+/* =====================================
+   SYNORA AI — GEMINI CONNECTION
+===================================== */
+
+const aiForm = document.getElementById("synoraAIChatForm");
+const aiInput = document.getElementById("synoraAIInput");
+const aiMessages = document.getElementById("synoraAIChatMessages");
+const aiSend = document.getElementById("synoraAISend");
+const aiClear = document.getElementById("clearAIChat");
+
+function addAIMessage(message, type) {
+  const messageBox = document.createElement("div");
+  messageBox.className = `synora-ai-message ${type}`;
+
+  if (type === "bot") {
+    const avatar = document.createElement("div");
+    avatar.className = "ai-message-avatar";
+    avatar.textContent = "✦";
+    messageBox.appendChild(avatar);
+  }
+
+  const content = document.createElement("div");
+  content.className = "ai-message-content";
+  content.textContent = message;
+
+  messageBox.appendChild(content);
+  aiMessages.appendChild(messageBox);
+  aiMessages.scrollTop = aiMessages.scrollHeight;
+
+  return messageBox;
+}
+
+async function sendToSynoraAI(question) {
+  if (!question.trim()) return;
+
+  addAIMessage(question, "user");
+
+synoraAIHistory.push({
+  text: question,
+  type: "user"
+});
+
+saveAIHistory();
+
+ const loadingMessage = addAIMessage("", "bot");
+
+const thinkingContent =
+  loadingMessage.querySelector(".ai-message-content");
+
+thinkingContent.innerHTML = `
+  <div class="ai-thinking">
+    <span></span>
+    <span></span>
+    <span></span>
+  </div>
+`;
+
+  aiSend.disabled = true;
+  aiInput.disabled = true;
+
+  try {
+    const response = await fetch("http://127.0.0.1:5000/chat", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        message: question
+      })
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.reply || "Request failed.");
+    }
+
+    const aiReply = data.reply || "I couldn't generate a response.";
+
+synoraAIHistory.push({
+  text: aiReply,
+  type: "bot"
+});
+
+saveAIHistory();
+
+typeAIMessage(
+  loadingMessage.querySelector(".ai-message-content"),
+  aiReply
+);
+  } catch (error) {
+    console.error("SYNORA AI Error:", error);
+
+    loadingMessage.querySelector(".ai-message-content").textContent =
+      "Unable to connect to SYNORA AI. Please check that the Python server is running.";
+  } finally {
+    aiSend.disabled = false;
+    aiInput.disabled = false;
+    aiInput.focus();
+  }
+}
+
+if (aiForm && aiInput && aiMessages && aiSend) {
+
+  aiForm.addEventListener("submit", event => {
+    event.preventDefault();
+
+    const question = aiInput.value.trim();
+    if (!question) return;
+
+    aiInput.value = "";
+    sendToSynoraAI(question);
+  });
+
+  document.querySelectorAll(".ai-suggestion").forEach(button => {
+    button.addEventListener("click", () => {
+      const question = button.dataset.question;
+      if (!question || aiSend.disabled) return;
+
+      sendToSynoraAI(question);
+    });
+  });
+
+ if (aiClear) {
+  aiClear.addEventListener("click", () => {
+    synoraAIHistory = [];
+
+    localStorage.removeItem(AI_HISTORY_KEY);
+
+    aiMessages.innerHTML = "";
+
+    addAIMessage(
+      "Hello! I'm SYNORA AI. What would you like to explore today?",
+      "bot"
+    );
+  });
+}
+}
+/* =====================================
+   SYNORA AI — CHAT HISTORY
+===================================== */
+
+const AI_HISTORY_KEY = "synora_ai_history";
+
+let synoraAIHistory = [];
+
+try {
+  synoraAIHistory = JSON.parse(
+    localStorage.getItem(AI_HISTORY_KEY)
+  ) || [];
+} catch (error) {
+  synoraAIHistory = [];
+}
+
+function saveAIHistory() {
+  localStorage.setItem(
+    AI_HISTORY_KEY,
+    JSON.stringify(synoraAIHistory)
+  );
+}
+
+function loadAIHistory() {
+  if (!synoraAIHistory.length) return;
+
+  aiMessages.innerHTML = "";
+
+  synoraAIHistory.forEach(message => {
+    addAIMessage(message.text, message.type);
+  });
+}
+
+// Load previous conversations
+loadAIHistory();
+/* SYNORA AI — TYPING ANIMATION */
+
+function typeAIMessage(element, message) {
+  element.textContent = "";
+
+  let index = 0;
+
+  const typing = setInterval(() => {
+    element.textContent += message.charAt(index);
+    index++;
+
+    aiMessages.scrollTop = aiMessages.scrollHeight;
+
+    if (index >= message.length) {
+      clearInterval(typing);
+    }
+  }, 15);
 }
