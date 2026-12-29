@@ -27,6 +27,7 @@
   🌙 Dark Mode
 </button>
 
+
 <!-- ================= AUTHENTICATION ================= -->
 
 <div id="authScreen" class="auth-screen">
@@ -46,123 +47,176 @@
       <button id="registerTab" type="button" role="tab">Create Account</button>
     </div>
 
-    <!-- LOGIN -->
+   
+<!-- LOGIN -->
 
-    <form id="loginForm" class="auth-form">
-      <h2>Welcome Back</h2>
+<form id="loginForm" class="auth-form">
+  <h2>Welcome Back</h2>
 
-      <div class="field">
-        <label for="loginUsername">Username</label>
-        <input id="loginUsername" type="text" placeholder="Enter your username" required autocomplete="username">
-      </div>
+  <div class="field">
+    <label for="loginUsername">Username</label>
+    <input
+      id="loginUsername"
+      type="text"
+      placeholder="Enter your username"
+      minlength="3"
+      maxlength="30"
+      required
+      autocomplete="username"
+    >
+  </div>
 
-      <div class="field">
-        <label for="loginPassword">Password</label>
-        <input id="loginPassword" type="password" placeholder="••••••••" required autocomplete="current-password">
-      </div>
+  <div class="field">
+    <label for="loginPassword">Password</label>
+    <input
+      id="loginPassword"
+      type="password"
+      placeholder="Enter your password"
+      required
+      autocomplete="current-password"
+    >
+  </div>
 
-      <p id="loginMessage" class="message"></p>
+  <p id="loginMessage" class="message"></p>
 
-      <button class="primary-btn btn-glow" type="submit">
-        <span>Sign In to SYNORA</span>
-        <svg class="btn-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M5 12h14M13 5l7 7-7 7"/>
-        </svg>
-      </button>
-    </form>
+  <button class="primary-btn btn-glow" type="submit">
+    <span>Sign In to SYNORA</span>
+    <svg class="btn-arrow" viewBox="0 0 24 24" fill="none"
+         stroke="currentColor" stroke-width="2">
+      <path d="M5 12h14M13 5l7 7-7 7"/>
+    </svg>
+  </button>
+</form>
 
-    <!-- REGISTER -->
 
-    <form id="registerForm" class="auth-form hidden">
-      <h2>Create Your Account</h2>
+<!-- REGISTER -->
 
-      <div class="field">
-        <label for="registerName">Full Name</label>
-        <input id="registerName" type="text" placeholder="e.g. Aarav Sharma" required>
-      </div>
+<form id="registerForm" class="auth-form hidden">
+  <h2>Create Your Account</h2>
 
-      <div class="field">
-        <label for="registerUsername">Choose Username</label>
-        <input id="registerUsername" type="text" placeholder="e.g. aarav_s" required autocomplete="username">
-      </div>
+  <div class="field">
+    <label for="registerName">Full Name</label>
+    <input
+      id="registerName"
+      type="text"
+      placeholder="Enter your full name"
+      maxlength="80"
+      required
+    >
+  </div>
 
-      <div class="field-row">
-        <div class="field">
-          <label for="registerPassword">Create Password</label>
-          <input id="registerPassword" type="password" placeholder="Min. 6 chars" minlength="6" required autocomplete="new-password">
-        </div>
+  <div class="field">
+    <label for="registerUsername">Choose Username</label>
+    <input
+      id="registerUsername"
+      type="text"
+      placeholder="Choose a username"
+      minlength="3"
+      maxlength="30"
+      pattern="[A-Za-z0-9_]+"
+      required
+      autocomplete="username"
+    >
+  </div>
 
-        <div class="field">
-          <label for="confirmPassword">Confirm Password</label>
-          <input id="confirmPassword" type="password" placeholder="Repeat password" minlength="6" required autocomplete="new-password">
-        </div>
-      </div>
+  <div class="field-row">
+    <div class="field">
+      <label for="registerPassword">Create Password</label>
+      <input
+        id="registerPassword"
+        type="password"
+        placeholder="Minimum 8 characters"
+        minlength="8"
+        required
+        autocomplete="new-password"
+      >
+    </div>
 
-      <div class="field">
-        <label for="registerRole">Account Type</label>
-        <select id="registerRole" required>
-          <option value="student">Student Account</option>
-          <option value="admin">Admin Account</option>
-        </select>
-      </div>
+    <div class="field">
+      <label for="confirmPassword">Confirm Password</label>
+      <input
+        id="confirmPassword"
+        type="password"
+        placeholder="Repeat password"
+        minlength="8"
+        required
+        autocomplete="new-password"
+      >
+    </div>
+  </div>
 
-      <div id="studentDetailsBox">
-       <div class="field">
-  <label for="registerAdmission">Admission Number</label>
-  <input
-    id="registerAdmission"
-    type="text"
-    placeholder="Enter your school admission number"
-  >
-</div>
-        <div class="field">
-          <label for="registerClass">Class</label>
-          <input id="registerClass" type="text" placeholder="e.g. 9">
-        </div>
+  <!-- Student-only registration -->
+  <input type="hidden" id="registerRole" value="student">
 
-        <div class="field">
-          <label for="registerSection">Section</label>
-          <input id="registerSection" type="text" placeholder="e.g. E">
-        </div>
+  <div id="studentDetailsBox">
 
-        <div class="field">
-          <label for="registerRoll">Roll Number</label>
-          <input id="registerRoll" type="text" placeholder="e.g. 01">
-        </div>
-        <div class="field">
-  <label for="registerHouse">School House</label>
-  <select id="registerHouse">
-    <option value="">Select your house</option>
-    <option value="Saket">Green / Saket</option>
-    <option value="Nalanda">Red / Nalanda</option>
-    <option value="Vikramshila">Blue / Vikramshila</option>
-    <option value="Takshashila">Yellow / Takshashila</option>
-  </select>
-</div>
-      </div>
+    <div class="field">
+      <label for="registerAdmission">Admission Number</label>
+      <input
+        id="registerAdmission"
+        type="text"
+        placeholder="Enter your school admission number"
+        required
+      >
+    </div>
 
-      <div id="adminCodeBox" class="admin-code-box hidden">
-        <label for="adminCode">Admin Access Code</label>
-        <input id="adminCode" type="password" placeholder="Enter admin access code">
-        <small>Admin registration requires the authorised access code.</small>
-      </div>
+    <div class="field">
+      <label for="registerClass">Class</label>
+      <input
+        id="registerClass"
+        type="text"
+        placeholder="e.g. 9"
+        required
+      >
+    </div>
 
-      <p id="registerMessage" class="message"></p>
+    <div class="field">
+      <label for="registerSection">Section</label>
+      <input
+        id="registerSection"
+        type="text"
+        placeholder="e.g. E"
+        required
+      >
+    </div>
 
-      <button class="primary-btn btn-glow" type="submit">
-        <span>Create Account</span>
-        <svg class="btn-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M5 12h14M13 5l7 7-7 7"/>
-        </svg>
-      </button>
-    </form>
+    <div class="field">
+      <label for="registerRoll">Roll Number</label>
+      <input
+        id="registerRoll"
+        type="text"
+        placeholder="e.g. 01"
+        required
+      >
+    </div>
 
-    <p class="auth-note">
-      Create your personal SYNORA account to access your school dashboard.
-    </p>
+    <div class="field">
+      <label for="registerHouse">School House</label>
+      <select id="registerHouse" required>
+        <option value="">Select your house</option>
+        <option value="Saket">Green / Saket</option>
+        <option value="Nalanda">Red / Nalanda</option>
+        <option value="Vikramshila">Blue / Vikramshila</option>
+        <option value="Takshashila">Yellow / Takshashila</option>
+      </select>
+    </div>
 
-  </section>
-</div>
+  </div>
+
+  <p id="registerMessage" class="message"></p>
+
+  <button class="primary-btn btn-glow" type="submit">
+    <span>Create Student Account</span>
+    <svg class="btn-arrow" viewBox="0 0 24 24" fill="none"
+         stroke="currentColor" stroke-width="2">
+      <path d="M5 12h14M13 5l7 7-7 7"/>
+    </svg>
+  </button>
+</form>
+
+<p class="auth-note">
+  Create your personal SYNORA account to access your school dashboard.
+</p>
 
 <!-- ================= MAIN APPLICATION ================= -->
 

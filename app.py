@@ -22,27 +22,32 @@ load_dotenv(BASE_DIR / ".env")
 app = Flask(__name__)
 CORS(app)
 
-# ==========================================
-# GEMINI AI CONFIGURATION
-# ==========================================
-
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
 ADMIN_KEY = os.getenv("TIMETABLE_ADMIN_KEY")
+
+SUPABASE_URL = os.getenv("SUPABASE_URL")
+SUPABASE_SECRET_KEY = os.getenv("SUPABASE_SECRET_KEY")
+
+# ==========================================
+# GEMINI AI
+# ==========================================
 
 client = None
 
 if GEMINI_API_KEY:
-    client = genai.Client(api_key=GEMINI_API_KEY)
-    print("Gemini AI initialized.", flush=True)
+    try:
+        client = genai.Client(api_key=GEMINI_API_KEY)
+        print("Gemini AI initialized.", flush=True)
+    except Exception:
+        print("Gemini initialization failed.", flush=True)
+        traceback.print_exc()
 else:
     print("Gemini API key is missing.", flush=True)
 
-# ==========================================
-# SUPABASE CONFIGURATION
-# ==========================================
 
-SUPABASE_URL = os.getenv("SUPABASE_URL")
-SUPABASE_SECRET_KEY = os.getenv("SUPABASE_SECRET_KEY")
+# ==========================================
+# SUPABASE
+# ==========================================
 
 supabase = None
 
@@ -53,17 +58,15 @@ if SUPABASE_URL and SUPABASE_SECRET_KEY:
             SUPABASE_SECRET_KEY
         )
         print("Supabase client initialized.", flush=True)
-
     except Exception:
         print("Supabase initialization failed.", flush=True)
         traceback.print_exc()
-
 else:
     print("Supabase credentials are missing.", flush=True)
 
 
 # ==========================================
-# SQLITE TIMETABLE (TEMPORARY)
+# SQLITE TIMETABLE
 # ==========================================
 
 DB_PATH = BASE_DIR / "timetable.db"
@@ -126,7 +129,7 @@ def get_user_profile(user_id):
     result = (
         supabase.table("profiles")
         .select("*")
-        .eq("id", user_id)
+        .eq("id", str(user_id))
         .maybe_single()
         .execute()
     )
@@ -140,21 +143,26 @@ def format_profile(profile):
         "id": profile.get("id"),
         "username": profile.get("username"),
         "name": profile.get("full_name"),
-        "role": profile.get("role"),
-        "class": profile.get("class_name"),
+        "role": profile.get("role", "student"),
+        "admissionNumber": profile.get("admission_number"),
+        "class_name": profile.get("class_name"),
         "section": profile.get("section"),
-        "rollNumber": profile.get("roll_number"),
+        "roll_number": profile.get("roll_number"),
         "house": profile.get("house")
     }
 
 
+def username_to_internal_email(username):
+    # Internal identity only. Students log in using their username.
+    return f"{username.lower()}@users.synora.invalid"
+
+
 # ==========================================
-# BASIC SERVER HEALTH
+# SERVER HEALTH
 # ==========================================
 
 @app.route("/", methods=["GET"])
 def home():
-
     return jsonify({
         "message": "SYNORA Backend is running!",
         "status": "online"
@@ -162,7 +170,7 @@ def home():
 
 
 # ==========================================
-# SUPABASE CONNECTION TEST
+# SUPABASE HEALTH
 # ==========================================
 
 @app.route("/api/supabase-health", methods=["GET"])
@@ -171,7 +179,7 @@ def supabase_health():
     if supabase is None:
         return jsonify({
             "status": "not_connected",
-            "message": "Supabase credentials are missing or initialization failed."
+            "message": "Supabase credentials are missing."
         }), 503
 
     try:
@@ -187,7 +195,7 @@ def supabase_health():
 
         return jsonify({
             "status": "error",
-            "message": "Supabase connection test failed. Check backend logs."
+            "message": "Supabase connection test failed."
         }), 503
 
 
@@ -205,28 +213,31 @@ def register():
 
     data = get_json()
 
-    email = str(data.get("email", "")).strip().lower()
-    username = str(data.get("username", "")).strip()
-    password = str(data.get("password", ""))
     name = str(data.get("name", "")).strip()
+    username = str(data.get("username", "")).strip().lower()
+    password = str(data.get("password", ""))
+
+    admission_number = str(
+        data.get("admissionNumber", "")
+    ).strip()
 
     class_name = str(data.get("class", "")).strip()
     section = str(data.get("section", "")).strip()
     roll_number = str(data.get("rollNumber", "")).strip()
     house = str(data.get("house", "")).strip()
 
-    # Validate required fields
     if not all([
-        email, username, password, name,
-        class_name, section, roll_number, house
+        name,
+        username,
+        password,
+        admission_number,
+        class_name,
+        section,
+        roll_number,
+        house
     ]):
         return jsonify({
             "error": "Please complete all required fields."
-        }), 400
-
-    if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
-        return jsonify({
-            "error": "Please enter a valid email address."
         }), 400
 
     if len(username) < 3 or len(username) > 30:
@@ -234,7 +245,7 @@ def register():
             "error": "Username must contain 3 to 30 characters."
         }), 400
 
-    if not re.fullmatch(r"[A-Za-z0-9_]+", username):
+    if not re.fullmatch(r"[a-z0-9_]+", username):
         return jsonify({
             "error": "Username can contain letters, numbers and underscores only."
         }), 400
@@ -256,10 +267,13 @@ def register():
             "error": "Please select a valid school house."
         }), 400
 
+    internal_email = username_to_internal_email(username)
+    auth_user_id = None
+
     try:
 
-        # Check whether username already exists
-        existing = (
+        # Check duplicate username
+        existing_username = (
             supabase.table("profiles")
             .select("id")
             .eq("username", username)
@@ -267,21 +281,33 @@ def register():
             .execute()
         )
 
-        if existing.data:
+        if existing_username.data:
             return jsonify({
                 "error": "This username is already taken."
             }), 409
 
-        # Public registration always creates a student.
-        # Never accept role from the frontend.
-        auth_result = supabase.auth.sign_up({
-            "email": email,
+        # Check duplicate admission number
+        existing_admission = (
+            supabase.table("profiles")
+            .select("id")
+            .eq("admission_number", admission_number)
+            .limit(1)
+            .execute()
+        )
+
+        if existing_admission.data:
+            return jsonify({
+                "error": "This admission number is already registered."
+            }), 409
+
+        # Create Supabase Auth user
+        auth_result = supabase.auth.admin.create_user({
+            "email": internal_email,
             "password": password,
-            "options": {
-                "data": {
-                    "username": username,
-                    "full_name": name
-                }
+            "email_confirm": True,
+            "user_metadata": {
+                "username": username,
+                "full_name": name
             }
         })
 
@@ -292,52 +318,74 @@ def register():
                 "error": "Account could not be created."
             }), 400
 
+        auth_user_id = str(auth_user.id)
+
+        # Public registration always creates a student
         profile_data = {
-            "id": auth_user.id,
+            "id": auth_user_id,
             "username": username,
             "full_name": name,
             "role": "student",
+            "admission_number": admission_number,
             "class_name": class_name,
             "section": section,
             "roll_number": roll_number,
             "house": house
         }
 
-        supabase.table("profiles").insert(
-            profile_data
-        ).execute()
+        saved = (
+            supabase.table("profiles")
+            .insert(profile_data)
+            .execute()
+        )
 
-        session = auth_result.session
+        if not saved.data:
+            raise Exception("Student profile could not be saved.")
 
-        if not session:
-            return jsonify({
-                "success": True,
-                "email_confirmation_required": True,
-                "message": "Account created. Please verify your email before logging in."
-            }), 201
+        # Sign in after account creation
+        login_result = supabase.auth.sign_in_with_password({
+            "email": internal_email,
+            "password": password
+        })
+
+        if not login_result.session:
+            raise Exception("Login session could not be created.")
 
         return jsonify({
             "success": True,
             "message": "Registration successful!",
-            "access_token": session.access_token,
-            "refresh_token": session.refresh_token,
-            "profile": format_profile(profile_data)
+            "access_token": login_result.session.access_token,
+            "profile": format_profile(saved.data[0])
         }), 201
 
     except Exception as error:
 
         print("Registration error:", str(error), flush=True)
+        traceback.print_exc()
+
+        # Remove newly created Auth user if profile creation failed
+        if auth_user_id:
+            try:
+                profile_check = (
+                    supabase.table("profiles")
+                    .select("id")
+                    .eq("id", auth_user_id)
+                    .maybe_single()
+                    .execute()
+                )
+
+                if not profile_check.data:
+                    supabase.auth.admin.delete_user(auth_user_id)
+
+            except Exception:
+                print("Auth cleanup failed.", flush=True)
+                traceback.print_exc()
 
         error_text = str(error).lower()
 
-        if "already registered" in error_text:
+        if "already" in error_text or "duplicate" in error_text:
             return jsonify({
-                "error": "This email is already registered."
-            }), 409
-
-        if "duplicate" in error_text or "unique" in error_text:
-            return jsonify({
-                "error": "This username is already taken."
+                "error": "This username may already be registered."
             }), 409
 
         return jsonify({
@@ -359,18 +407,23 @@ def login():
 
     data = get_json()
 
-    email = str(data.get("email", "")).strip().lower()
+    username = str(data.get("username", "")).strip().lower()
     password = str(data.get("password", ""))
 
-    if not email or not password:
+    if not username or not password:
         return jsonify({
-            "error": "Email and password are required."
+            "error": "Username and password are required."
         }), 400
+
+    if not re.fullmatch(r"[a-z0-9_]{3,30}", username):
+        return jsonify({
+            "error": "Invalid username or password."
+        }), 401
 
     try:
 
         result = supabase.auth.sign_in_with_password({
-            "email": email,
+            "email": username_to_internal_email(username),
             "password": password
         })
 
@@ -383,20 +436,21 @@ def login():
 
         if not profile:
             return jsonify({
-                "error": "Profile not found. Please contact the school administrator."
+                "error": "Student profile not found."
             }), 403
 
         return jsonify({
             "success": True,
             "message": "Login successful!",
             "access_token": result.session.access_token,
-            "refresh_token": result.session.refresh_token,
             "profile": format_profile(profile)
         }), 200
 
     except Exception:
+        print("Login failed.", flush=True)
+
         return jsonify({
-            "error": "Incorrect email or password, or email verification is pending."
+            "error": "Incorrect username or password."
         }), 401
 
 
@@ -437,6 +491,28 @@ def auth_me():
 
 
 # ==========================================
+# AUTHENTICATION - LOGOUT
+# ==========================================
+
+@app.route("/api/auth/logout", methods=["POST"])
+def auth_logout():
+
+    user, error = get_authenticated_user()
+
+    if error:
+        return jsonify({
+            "error": error
+        }), 401
+
+    # The frontend clears its stored session token.
+    # Access tokens remain valid until expiry unless separately revoked.
+    return jsonify({
+        "success": True,
+        "message": "Logout request accepted."
+    }), 200
+
+
+# ==========================================
 # GET TIMETABLE
 # ==========================================
 
@@ -468,7 +544,7 @@ def get_timetable():
 
 
 # ==========================================
-# SAVE TIMETABLE (TEMPORARY ADMIN KEY)
+# SAVE TIMETABLE - TEMPORARY ADMIN KEY
 # ==========================================
 
 @app.route("/api/timetable", methods=["PUT"])
@@ -488,10 +564,7 @@ def save_timetable():
 
     data = get_json()
 
-    if "timetable" in data:
-        timetable_data = data["timetable"]
-    else:
-        timetable_data = data
+    timetable_data = data.get("timetable", data)
 
     if not isinstance(timetable_data, (dict, list)):
         return jsonify({
@@ -511,7 +584,7 @@ def save_timetable():
         return jsonify({
             "success": True,
             "message": "Timetable saved successfully."
-        })
+        }), 200
 
     except Exception:
         traceback.print_exc()
@@ -532,8 +605,6 @@ def chat():
         return jsonify({
             "reply": "SYNORA AI is not configured right now."
         }), 503
-
-    print("CHAT REQUEST RECEIVED", flush=True)
 
     try:
 
