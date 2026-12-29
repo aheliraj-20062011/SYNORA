@@ -1,3 +1,4 @@
+const API_BASE_URL = "https://synora-backend-ycve.onrender.com";
 const $ = id => document.getElementById(id);
 
 const ADMIN_CODE = "SPS";
@@ -376,10 +377,10 @@ $("timetableDisplay")?.addEventListener("click", event => {
   renderTimetable();
 });
 
-// LOAD TIMETABLE FROM SQLITE DATABASE
+// LOAD TIMETABLE FROM SERVER
 async function loadTimetableFromServer() {
   try {
-    const response = await fetch("http://127.0.0.1:5000/api/timetable");
+    const response = await fetch(`${API_BASE_URL}/api/timetable`);
 
     if (!response.ok) {
       throw new Error("Could not load timetable");
@@ -398,9 +399,9 @@ async function loadTimetableFromServer() {
 }
 
 loadTimetableFromServer();
-// ADMIN TIMETABLE FORM WILL BE ADDED HERE
 
-// ADMIN TIMETABLE SAVE — SQLITE DATABASE
+
+// ADMIN TIMETABLE SAVE — SERVER DATABASE
 $("timetableForm")?.addEventListener("submit", async event => {
   event.preventDefault();
 
@@ -439,7 +440,7 @@ $("timetableForm")?.addEventListener("submit", async event => {
   };
 
   try {
-    const response = await fetch("http://127.0.0.1:5000/api/timetable", {
+    const response = await fetch(`${API_BASE_URL}/api/timetable`, {
       method: "PUT",
       headers: {
         "Content-Type": "application/json",
@@ -464,7 +465,6 @@ $("timetableForm")?.addEventListener("submit", async event => {
     console.error("Timetable save error:", error);
   }
 });
-
 
 // Club memberships are stored per username, never in one shared array.
 let clubMemberships = readData(STORAGE.clubs, {});
@@ -3379,7 +3379,7 @@ thinkingContent.innerHTML = `
   aiInput.disabled = true;
 
   try {
-    const response = await fetch("http://127.0.0.1:5000/chat", {
+    const response = await fetch(`${API_BASE_URL}/chat`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json"
