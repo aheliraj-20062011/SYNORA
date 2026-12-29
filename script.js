@@ -71,7 +71,7 @@ let lostItems = readData(STORAGE.lost);
 let events = readData(STORAGE.events);
 let suggestions = readData(STORAGE.suggestions);
 let achievements = readData(STORAGE.achievements);
-let timetable = readData(STORAGE.timetable, {});
+let timetable = {};
 // EVENT REGISTRATIONS
 let eventRegistrations = JSON.parse(
   localStorage.getItem("synoraEventRegistrations") || "[]"
@@ -235,19 +235,34 @@ let selectedTimetableDay = (() => {
 })();
 
 
+
 function renderTimetable() {
   const container = $("timetableDisplay");
   if (!container) return;
 
-  const days = timetableDays;
-
-  if (!days.includes(selectedTimetableDay)) {
+  if (!timetableDays.includes(selectedTimetableDay)) {
     selectedTimetableDay = "Monday";
   }
 
   const subjects = timetable[selectedTimetableDay] || [];
 
-  // Escape HTML safely
+  const periodTimes = [
+    ["07:45", "08:25"],
+    ["08:25", "09:05"],
+    ["09:05", "09:45"],
+    ["09:45", "10:25"],
+    ["10:45", "11:25"],
+    ["11:25", "12:05"],
+    ["12:05", "12:45"]
+  ];
+
+  const formatTime = time => {
+    if (!time) return "";
+    const [hours, minutes] = time.split(":");
+    const h = Number(hours);
+    return `${h % 12 || 12}:${minutes} ${h >= 12 ? "PM" : "AM"}`;
+  };
+
   const escapeHTML = value =>
     String(value).replace(/[&<>"']/g, char => ({
       "&": "&amp;",
@@ -257,10 +272,7 @@ function renderTimetable() {
       "'": "&#39;"
     })[char]);
 
- 
-
-  // Day buttons
-  const dayButtons = days.map(day => `
+  const dayButtons = timetableDays.map(day => `
     <button
       type="button"
       class="timetable-day-btn ${day === selectedTimetableDay ? "active" : ""}"
@@ -272,50 +284,66 @@ function renderTimetable() {
     </button>
   `).join("");
 
-  // Schedule
   let scheduleHTML = "";
 
-  if (subjects.length === 0) {
-    scheduleHTML = `
-      <div class="timetable-empty">
-        <span>📚</span>
-        <h3>No classes scheduled</h3>
-        <p>There are no subjects added for this day yet.</p>
-      </div>
-    `;
-  } else {
-    subjects.forEach((subject, index) => {
-      if (index === 4) {
-        scheduleHTML += `
-          <div class="timetable-break">
-            <span>☕</span>
-            <div>
-              <strong>BREAK TIME</strong>
-              <small>Take a short refreshing break</small>
-            </div>
-            <span class="break-line"></span>
-          </div>
-        `;
-      }
-
-      const safeSubject = escapeHTML(subject);
-
+  for (let index = 0; index < 7; index++) {
+    if (index === 4) {
       scheduleHTML += `
-        <div class="timetable-period">
-          <div class="period-number">
-            ${String(index + 1).padStart(2, "0")}
+        <div class="timetable-break">
+          <span>☕</span>
+          <div>
+            <strong>BREAK + MEDITATION</strong>
+            <small>10:25 AM – 10:45 AM</small>
           </div>
-          <div class="period-details">
-            <small>PERIOD ${index + 1}</small>
-            <h3>${safeSubject || "Not assigned"}</h3>
-          </div>
-          <span class="period-arrow">›</span>
         </div>
       `;
-    });
+    }
+
+    const entry = subjects[index];
+    const subject = typeof entry === "object" && entry !== null
+      ? entry.subject
+      : entry;
+
+    const start = typeof entry === "object" && entry !== null
+      ? entry.start
+      : periodTimes[index][0];
+
+    const end = typeof entry === "object" && entry !== null
+      ? entry.end
+      : periodTimes[index][1];
+
+    scheduleHTML += `
+      <div class="timetable-period">
+        <div class="period-number">
+          ${String(index + 1).padStart(2, "0")}
+        </div>
+        <div class="period-details">
+          <small>PERIOD ${index + 1} · ${formatTime(start)} – ${formatTime(end)}</small>
+          <h3>${escapeHTML(subject || "Not assigned")}</h3>
+        </div>
+        <span class="period-arrow">›</span>
+      </div>
+    `;
   }
 
-  // Display
+  scheduleHTML += `
+    <div class="timetable-break">
+      <span>📒</span>
+      <div>
+        <strong>DIARY CHECKING</strong>
+        <small>12:45 PM – 12:55 PM</small>
+      </div>
+    </div>
+
+    <div class="timetable-break">
+      <span>🏫</span>
+      <div>
+        <strong>DISPERSAL</strong>
+        <small>After 12:55 PM</small>
+      </div>
+    </div>
+  `;
+
   container.innerHTML = `
     <div class="timetable-overview">
       <div>
@@ -324,7 +352,7 @@ function renderTimetable() {
         <p>Class 9E · Your daily learning plan</p>
       </div>
       <div class="timetable-total">
-        <strong>${subjects.length}</strong>
+        <strong>7</strong>
         <span>Periods</span>
       </div>
     </div>
@@ -333,12 +361,13 @@ function renderTimetable() {
       ${dayButtons}
     </div>
 
-
     <div class="timetable-schedule">
       ${scheduleHTML}
     </div>
   `;
 }
+
+// TIMETABLE DAY BUTTONS
 $("timetableDisplay")?.addEventListener("click", event => {
   const button = event.target.closest("[data-timetable-day]");
   if (!button) return;
@@ -347,6 +376,94 @@ $("timetableDisplay")?.addEventListener("click", event => {
   renderTimetable();
 });
 
+// LOAD TIMETABLE FROM SQLITE DATABASE
+async function loadTimetableFromServer() {
+  try {
+    const response = await fetch("http://127.0.0.1:5000/api/timetable");
+
+    if (!response.ok) {
+      throw new Error("Could not load timetable");
+    }
+
+    const result = await response.json();
+
+    if (result.timetable) {
+      timetable = result.timetable;
+      renderTimetable();
+    }
+
+  } catch (error) {
+    console.error("Timetable loading error:", error);
+  }
+}
+
+loadTimetableFromServer();
+// ADMIN TIMETABLE FORM WILL BE ADDED HERE
+
+// ADMIN TIMETABLE SAVE — SQLITE DATABASE
+$("timetableForm")?.addEventListener("submit", async event => {
+  event.preventDefault();
+
+  const message = $("timetableMessage");
+
+  if (currentUser?.role !== "admin") {
+    message.textContent = "Only admins can update the timetable.";
+    return;
+  }
+
+  const day = $("timetableDay").value;
+  const period = Number($("timetablePeriod").value);
+  const subject = $("timetableSubject").value.trim();
+  const start = $("timetableStart").value;
+  const end = $("timetableEnd").value;
+  const adminKey = $("timetableAdminKey").value;
+
+  if (!subject || !start || !end || !adminKey) {
+    message.textContent = "Please fill in all fields.";
+    return;
+  }
+
+  if (start >= end) {
+    message.textContent = "End time must be later than start time.";
+    return;
+  }
+
+  if (!Array.isArray(timetable[day])) {
+    timetable[day] = [...DEFAULT_TIMETABLE[day]];
+  }
+
+  timetable[day][period] = {
+    subject,
+    start,
+    end
+  };
+
+  try {
+    const response = await fetch("http://127.0.0.1:5000/api/timetable", {
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Admin-Key": adminKey
+      },
+      body: JSON.stringify(timetable)
+    });
+
+    const result = await response.json();
+
+    if (!response.ok) {
+      throw new Error(result.error || "Could not save timetable.");
+    }
+
+    message.textContent = "Timetable updated successfully!";
+    $("timetableAdminKey").value = "";
+
+    renderTimetable();
+
+  } catch (error) {
+    message.textContent = error.message;
+    console.error("Timetable save error:", error);
+  }
+});
 
 
 // Club memberships are stored per username, never in one shared array.

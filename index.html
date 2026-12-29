@@ -822,6 +822,21 @@
               <label for="timetableSubject">Subject Name</label>
               <input id="timetableSubject" placeholder="Enter subject name" maxlength="50" required>
             </div>
+            <div class="field">
+  <label for="timetableStart">Period Start Time</label>
+  <input type="time" id="timetableStart" required>
+</div>
+
+<div class="field">
+  <label for="timetableEnd">Period End Time</label>
+  <input type="time" id="timetableEnd" required>
+</div>
+
+<div class="field">
+  <label for="timetableAdminKey">Admin Verification Key</label>
+  <input type="password" id="timetableAdminKey"
+         placeholder="Enter admin key" required>
+</div>
 
             <button class="primary-btn" type="submit">Save Subject</button>
             <p id="timetableMessage" class="message"></p>
@@ -1277,4 +1292,3 @@
 
 </body>
 </html>
-```

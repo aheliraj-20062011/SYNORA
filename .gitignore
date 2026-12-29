@@ -1,2 +1,7 @@
 .env
+__pycache__/.env
+timetable.db
 __pycache__/
+*.pyc
+venv/
+env/
