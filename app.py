@@ -3,7 +3,6 @@ from flask import Flask, request, jsonify
 from flask_cors import CORS
 from google import genai
 from supabase import create_client
-from supabase.lib.client_options import ClientOptions
 from dotenv import load_dotenv
 from pathlib import Path
 import os
@@ -55,11 +54,7 @@ if SUPABASE_URL and SUPABASE_SECRET_KEY:
     try:
         supabase_admin = create_client(
             SUPABASE_URL,
-            SUPABASE_SECRET_KEY,
-            options=ClientOptions(
-                auto_refresh_token=False,
-                persist_session=False
-            )
+            SUPABASE_SECRET_KEY
         )
         print("Supabase admin client initialized.", flush=True)
     except Exception:
@@ -396,14 +391,9 @@ def login():
         # Create a fresh client for this login request.
         # Never sign a student into the admin client.
         login_client = create_client(
-            SUPABASE_URL,
-            SUPABASE_PUBLISHABLE_KEY,
-            options=ClientOptions(
-                auto_refresh_token=False,
-                persist_session=False
-            )
-        )
-
+    SUPABASE_URL,
+    SUPABASE_PUBLISHABLE_KEY
+)
         result = login_client.auth.sign_in_with_password({
             "email": username_to_internal_email(username),
             "password": password
