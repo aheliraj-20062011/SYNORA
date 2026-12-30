@@ -584,10 +584,10 @@ $("registerRole").addEventListener("change", () => {
   }
 });
 
-// CREATE ACCOUNT
 
+// CREATE ACCOUNT — SUPABASE
 
-$("registerForm").addEventListener("submit", event => {
+$("registerForm").addEventListener("submit", async event => {
   event.preventDefault();
 
   const name = $("registerName").value.trim();
@@ -600,16 +600,32 @@ $("registerForm").addEventListener("submit", event => {
   const section = $("registerSection").value.trim();
   const rollNumber = $("registerRoll").value.trim();
   const studentHouse = $("registerHouse").value;
+  const admissionNumber = $("registerAdmission").value.trim();
 
   $("registerMessage").classList.remove("success");
+
+  if (!role) {
+    showMessage("registerMessage", "Please select an account type.", false, 0);
+    return;
+  }
+
+  if (role !== "student") {
+    showMessage(
+      "registerMessage",
+      "Admin registration will be enabled after secure administrator setup.",
+      false,
+      0
+    );
+    return;
+  }
 
   if (username.length < 3) {
     showMessage("registerMessage", "Username must contain at least 3 characters.", false, 0);
     return;
   }
 
-  if (password.length < 6) {
-    showMessage("registerMessage", "Password must contain at least 6 characters.", false, 0);
+  if (password.length < 8) {
+    showMessage("registerMessage", "Password must contain at least 8 characters.", false, 0);
     return;
   }
 
@@ -618,61 +634,89 @@ $("registerForm").addEventListener("submit", event => {
     return;
   }
 
-  if (accounts.some(user => user.username === username)) {
-    showMessage("registerMessage", "This username already exists.", false, 0);
+  if (!name || !admissionNumber || !studentClass || !section || !rollNumber || !studentHouse) {
+    showMessage("registerMessage", "Please fill in all student details.", false, 0);
     return;
   }
 
-  if (role === "student" && (!studentClass || !section || !rollNumber || !studentHouse)) {
-  showMessage("registerMessage", "Please enter Class, Section, Roll Number and House.", false, 0);
-  return;
-}
+  const submitButton = $("registerForm").querySelector('[type="submit"]');
+  if (submitButton) submitButton.disabled = true;
 
-  if (role === "admin" && $("adminCode").value !== ADMIN_CODE) {
-    showMessage("registerMessage", "Incorrect admin access code. Admin account not created.", false, 0);
-    return;
+  showMessage("registerMessage", "Creating your student account...", false, 0);
+
+  try {
+    const response = await fetch(`${API_BASE_URL}/api/auth/register`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        name,
+        username,
+        password,
+        admissionNumber,
+        class: studentClass,
+        section,
+        rollNumber,
+        house: studentHouse
+      })
+    });
+
+    const result = await response.json();
+
+    if (!response.ok) {
+      throw new Error(result.error || "Registration failed.");
+    }
+
+    showMessage(
+      "registerMessage",
+      "Student account created successfully! You can now log in.",
+      true,
+      5000
+    );
+
+    $("registerForm").reset();
+    toggleStudentRegistrationFields();
+
+  } catch (error) {
+    showMessage("registerMessage", error.message, false, 0);
+    console.error("Supabase registration error:", error);
+
+  } finally {
+    if (submitButton) submitButton.disabled = false;
   }
-
-  const newAccount = {
-    id: Date.now(),
-    name,
-    username,
-    password,
-    role,
-
-    studentClass: role === "student" ? studentClass : "",
-    section: role === "student" ? section : "",
-    rollNumber: role === "student" ? rollNumber : "",
-
-    studentId: role === "student"
-  ? $("registerAdmission").value.trim()
-  : "",
-    house: role === "student" ? studentHouse : ""
-  };
-
-  accounts.push(newAccount);
-
-  saveData(STORAGE.accounts, accounts);
-
-  showMessage(
-    "registerMessage",
-    `${role === "admin" ? "Admin" : "Student"} account created successfully! You can now log in.`,
-    true,
-    5000
-  );
-
-  $("registerForm").reset();
-  $("adminCodeBox").classList.add("hidden");
 });
+
 function toggleStudentRegistrationFields() {
-  const isStudent = $("registerRole").value === "student";
+  const role = $("registerRole").value;
+  const isStudent = role === "student";
+  const isAdmin = role === "admin";
 
+  // Show and hide fields
   $("studentDetailsBox").classList.toggle("hidden", !isStudent);
+  $("adminCodeBox").classList.toggle("hidden", !isAdmin);
 
+  // Dynamic button text
+  $("registerButtonText").textContent =
+    isStudent ? "Create Student Account" :
+    isAdmin ? "Create Admin Account" :
+    "Create Account";
+
+  // Dynamic hint
+  $("accountTypeHint").textContent =
+    isStudent
+      ? "Register as a student to access your school dashboard."
+      : isAdmin
+      ? "Administrator access is restricted to authorised school administrators."
+      : "Please select your account type to continue.";
+
+  // Required fields
+  $("registerAdmission").required = isStudent;
   $("registerClass").required = isStudent;
   $("registerSection").required = isStudent;
   $("registerRoll").required = isStudent;
   $("registerHouse").required = isStudent;
+  $("adminCode").required = isAdmin;
 }
 
 $("registerRole").addEventListener("change", toggleStudentRegistrationFields);
@@ -681,26 +725,58 @@ toggleStudentRegistrationFields();
 
 // LOGIN
 
-$("loginForm").addEventListener("submit", event => {
+$("loginForm").addEventListener("submit", async event => {
   event.preventDefault();
 
   const username = $("loginUsername").value.trim().toLowerCase();
   const password = $("loginPassword").value;
 
-  const account = accounts.find(user =>
-    user.username === username &&
-    user.password === password
-  );
+  $("loginMessage").textContent = "Logging in...";
 
-  if (!account) {
-    $("loginMessage").textContent =
-      "Incorrect username or password.";
-    return;
+  try {
+    const response = await fetch(`${API_BASE_URL}/api/auth/login`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        username: username,
+        password: password
+      })
+    });
+
+    const result = await response.json();
+
+    if (!response.ok) {
+      throw new Error(result.error || "Login failed.");
+    }
+
+    const profile = result.profile;
+
+    currentUser = {
+      id: profile.id,
+      name: profile.name,
+      username: profile.username,
+      role: profile.role,
+      studentId: profile.admissionNumber || "",
+      studentClass: profile.class_name || "",
+      section: profile.section || "",
+      rollNumber: profile.roll_number || "",
+      house: profile.house || ""
+    };
+
+    localStorage.setItem(STORAGE.session, username);
+    localStorage.setItem("synora_access_token", result.access_token);
+
+    $("loginMessage").textContent = "Login successful!";
+
+    openApp();
+
+  } catch (error) {
+    console.error("Supabase login error:", error);
+
+    $("loginMessage").textContent = error.message;
   }
-
-  currentUser = account;
-  localStorage.setItem(STORAGE.session, account.username);
-  openApp();
 });
 
 // OPEN DASHBOARD
@@ -1079,9 +1155,45 @@ function renderSuggestions() {
   }
 }
 
+// ==========================================
+// LOST & FOUND - SUPABASE API
+// ==========================================
+
+async function loadLostReports() {
+  const token = localStorage.getItem("synora_access_token");
+
+  const response = await fetch(`${API_BASE_URL}/api/lost-found`, {
+    headers: {
+      "Authorization": `Bearer ${token}`
+    }
+  });
+
+  const result = await response.json();
+
+  if (!response.ok) {
+    throw new Error(result.error || "Could not load reports.");
+  }
+
+  lostItems = (result.items || []).map(item => ({
+    id: item.id,
+    title: item.item_name,
+    description: item.description,
+    type: item.item_type,
+    status: item.status,
+    username: item.username,
+    user: item.username,
+    date: item.created_at
+      ? new Date(item.created_at).toLocaleDateString()
+      : "Not specified"
+  }));
+
+  renderLost();
+}
+
 // LOST AND FOUND
 
-$("lostForm").addEventListener("submit", event => {
+
+$("lostForm").addEventListener("submit", async event => {
   event.preventDefault();
 
   if (!currentUser) return;
@@ -1095,30 +1207,51 @@ $("lostForm").addEventListener("submit", event => {
     return;
   }
 
-  const newItem = {
-    id: Date.now(),
-    title,
-    description,
-    type,
-    status: "Open",
-    username: currentUser.username,
-    user: currentUser.name,
-    date: new Date().toLocaleDateString()
-  };
+  const button = $("lostForm").querySelector('[type="submit"]');
+  button.disabled = true;
 
-  lostItems.unshift(newItem);
+  showMessage("lostMessage", "Submitting your report...");
 
-  saveData(STORAGE.lost, lostItems);
+  try {
+    const token = localStorage.getItem("synora_access_token");
 
-  $("lostForm").reset();
+    const response = await fetch(`${API_BASE_URL}/api/lost-found`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": `Bearer ${token}`
+      },
+      body: JSON.stringify({
+        item_name: title,
+        description: description,
+        item_type: type
+      })
+    });
 
-  showMessage(
-    "lostMessage",
-    "Your report has been submitted successfully!",
-    true
-  );
+    const result = await response.json();
 
-  renderAll();
+    if (!response.ok) {
+      throw new Error(result.error || "Report submission failed.");
+    }
+
+    $("lostForm").reset();
+
+    await loadLostReports();
+
+    showMessage(
+      "lostMessage",
+      "Your report has been submitted successfully!",
+      true
+    );
+
+  } catch (error) {
+    console.error("Lost & Found error:", error);
+
+    showMessage("lostMessage", error.message);
+
+  } finally {
+    button.disabled = false;
+  }
 });
 
 function renderLost() {

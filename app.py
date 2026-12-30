@@ -490,6 +490,99 @@ def auth_logout():
 
 
 # ==========================================
+# LOST & FOUND - SUPABASE
+# ==========================================
+
+@app.route("/api/lost-found", methods=["GET"])
+def get_lost_found():
+
+    user, error = get_authenticated_user()
+
+    if error:
+        return jsonify({"error": error}), 401
+
+    try:
+        result = (
+            supabase_admin.table("lost_found")
+            .select("*")
+            .order("created_at", desc=True)
+            .execute()
+        )
+
+        return jsonify({
+            "success": True,
+            "items": result.data or []
+        }), 200
+
+    except Exception:
+        traceback.print_exc()
+        return jsonify({
+            "error": "Could not load Lost & Found reports."
+        }), 500
+
+
+@app.route("/api/lost-found", methods=["POST"])
+def create_lost_found():
+
+    user, error = get_authenticated_user()
+
+    if error:
+        return jsonify({"error": error}), 401
+
+    try:
+        profile = get_user_profile(user.id)
+
+        if not profile:
+            return jsonify({"error": "Profile not found."}), 404
+
+        data = get_json()
+
+        item_name = str(data.get("item_name", "")).strip()
+        description = str(data.get("description", "")).strip()
+        item_type = str(data.get("item_type", "")).strip()
+        location = str(data.get("location", "")).strip()
+
+        if not item_name or not description:
+            return jsonify({
+                "error": "Item name and description are required."
+            }), 400
+
+        if item_type not in ["Lost", "Found"]:
+            return jsonify({"error": "Invalid report type."}), 400
+
+        if len(item_name) > 80 or len(description) > 500:
+            return jsonify({"error": "Input is too long."}), 400
+
+        item = {
+            "id": None,
+            "username": profile["username"],
+            "item_name": item_name,
+            "description": description,
+            "item_type": item_type,
+            "location": location or None,
+            "status": "Open"
+        }
+
+        item.pop("id")
+
+        result = (
+            supabase_admin.table("lost_found")
+            .insert(item)
+            .execute()
+        )
+
+        return jsonify({
+            "success": True,
+            "item": result.data[0]
+        }), 201
+
+    except Exception:
+        traceback.print_exc()
+        return jsonify({
+            "error": "Could not submit your report."
+        }), 500
+
+# ==========================================
 # GET TIMETABLE
 # ==========================================
 

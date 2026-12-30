@@ -145,9 +145,30 @@
     </div>
   </div>
 
-  <!-- Student-only registration -->
-  <input type="hidden" id="registerRole" value="student">
+<!-- Account Type -->
+<div class="field">
+  <label for="registerRole">Create Account As</label>
 
+  <select id="registerRole" required>
+    <option value="" selected disabled>Select Account Type</option>
+    <option value="student">Student</option>
+    <option value="admin">Administrator</option>
+  </select>
+</div>
+
+<div id="accountTypeHint" class="auth-note">
+  Please select your account type to continue.
+</div>
+
+<!-- Admin Access Code -->
+<div id="adminCodeBox" class="field hidden">
+  <label for="adminCode">Admin Access Code</label>
+  <input
+    id="adminCode"
+    type="password"
+    placeholder="Enter admin access code"
+  >
+</div>
   <div id="studentDetailsBox">
 
     <div class="field">
@@ -206,7 +227,7 @@
   <p id="registerMessage" class="message"></p>
 
   <button class="primary-btn btn-glow" type="submit">
-    <span>Create Student Account</span>
+  <span id="registerButtonText">Create Account</span>
     <svg class="btn-arrow" viewBox="0 0 24 24" fill="none"
          stroke="currentColor" stroke-width="2">
       <path d="M5 12h14M13 5l7 7-7 7"/>
