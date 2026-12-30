@@ -3,6 +3,7 @@ from flask import Flask, request, jsonify
 from flask_cors import CORS
 from google import genai
 from supabase import create_client
+from supabase.lib.client_options import ClientOptions
 from dotenv import load_dotenv
 from pathlib import Path
 import os
@@ -27,6 +28,7 @@ ADMIN_KEY = os.getenv("TIMETABLE_ADMIN_KEY")
 
 SUPABASE_URL = os.getenv("SUPABASE_URL")
 SUPABASE_SECRET_KEY = os.getenv("SUPABASE_SECRET_KEY")
+SUPABASE_PUBLISHABLE_KEY = os.getenv("SUPABASE_PUBLISHABLE_KEY")
 
 # ==========================================
 # GEMINI AI
@@ -41,29 +43,30 @@ if GEMINI_API_KEY:
     except Exception:
         print("Gemini initialization failed.", flush=True)
         traceback.print_exc()
-else:
-    print("Gemini API key is missing.", flush=True)
-
 
 # ==========================================
-# SUPABASE
+# SUPABASE ADMIN CLIENT
+# Secret key: backend operations only
 # ==========================================
 
-supabase = None
+supabase_admin = None
 
 if SUPABASE_URL and SUPABASE_SECRET_KEY:
     try:
-        supabase = create_client(
+        supabase_admin = create_client(
             SUPABASE_URL,
-            SUPABASE_SECRET_KEY
+            SUPABASE_SECRET_KEY,
+            options=ClientOptions(
+                auto_refresh_token=False,
+                persist_session=False
+            )
         )
-        print("Supabase client initialized.", flush=True)
+        print("Supabase admin client initialized.", flush=True)
     except Exception:
-        print("Supabase initialization failed.", flush=True)
+        print("Supabase admin initialization failed.", flush=True)
         traceback.print_exc()
 else:
-    print("Supabase credentials are missing.", flush=True)
-
+    print("Supabase admin credentials are missing.", flush=True)
 
 # ==========================================
 # SQLITE TIMETABLE
@@ -84,7 +87,6 @@ def init_database():
 
 init_database()
 
-
 # ==========================================
 # COMMON HELPERS
 # ==========================================
@@ -104,7 +106,7 @@ def get_access_token():
 
 def get_authenticated_user():
 
-    if supabase is None:
+    if supabase_admin is None:
         return None, "Supabase is not configured."
 
     token = get_access_token()
@@ -113,7 +115,7 @@ def get_authenticated_user():
         return None, "Authentication token is missing."
 
     try:
-        result = supabase.auth.get_user(token)
+        result = supabase_admin.auth.get_user(token)
 
         if not result.user:
             return None, "Invalid session."
@@ -127,7 +129,7 @@ def get_authenticated_user():
 def get_user_profile(user_id):
 
     result = (
-        supabase.table("profiles")
+        supabase_admin.table("profiles")
         .select("*")
         .eq("id", str(user_id))
         .maybe_single()
@@ -153,7 +155,6 @@ def format_profile(profile):
 
 
 def username_to_internal_email(username):
-    # Internal identity only. Students log in using their username.
     return f"{username.lower()}@users.synora.invalid"
 
 
@@ -176,14 +177,14 @@ def home():
 @app.route("/api/supabase-health", methods=["GET"])
 def supabase_health():
 
-    if supabase is None:
+    if supabase_admin is None:
         return jsonify({
             "status": "not_connected",
             "message": "Supabase credentials are missing."
         }), 503
 
     try:
-        supabase.table("profiles").select("id").limit(1).execute()
+        supabase_admin.table("profiles").select("id").limit(1).execute()
 
         return jsonify({
             "status": "connected",
@@ -206,7 +207,7 @@ def supabase_health():
 @app.route("/api/auth/register", methods=["POST"])
 def register():
 
-    if supabase is None:
+    if supabase_admin is None:
         return jsonify({
             "error": "Supabase is not configured."
         }), 503
@@ -227,20 +228,14 @@ def register():
     house = str(data.get("house", "")).strip()
 
     if not all([
-        name,
-        username,
-        password,
-        admission_number,
-        class_name,
-        section,
-        roll_number,
-        house
+        name, username, password, admission_number,
+        class_name, section, roll_number, house
     ]):
         return jsonify({
             "error": "Please complete all required fields."
         }), 400
 
-    if len(username) < 3 or len(username) > 30:
+    if not 3 <= len(username) <= 30:
         return jsonify({
             "error": "Username must contain 3 to 30 characters."
         }), 400
@@ -272,9 +267,8 @@ def register():
 
     try:
 
-        # Check duplicate username
         existing_username = (
-            supabase.table("profiles")
+            supabase_admin.table("profiles")
             .select("id")
             .eq("username", username)
             .limit(1)
@@ -286,9 +280,8 @@ def register():
                 "error": "This username is already taken."
             }), 409
 
-        # Check duplicate admission number
         existing_admission = (
-            supabase.table("profiles")
+            supabase_admin.table("profiles")
             .select("id")
             .eq("admission_number", admission_number)
             .limit(1)
@@ -300,8 +293,8 @@ def register():
                 "error": "This admission number is already registered."
             }), 409
 
-        # Create Supabase Auth user
-        auth_result = supabase.auth.admin.create_user({
+        # Create Auth user using admin client
+        auth_result = supabase_admin.auth.admin.create_user({
             "email": internal_email,
             "password": password,
             "email_confirm": True,
@@ -320,7 +313,6 @@ def register():
 
         auth_user_id = str(auth_user.id)
 
-        # Public registration always creates a student
         profile_data = {
             "id": auth_user_id,
             "username": username,
@@ -334,7 +326,7 @@ def register():
         }
 
         saved = (
-            supabase.table("profiles")
+            supabase_admin.table("profiles")
             .insert(profile_data)
             .execute()
         )
@@ -342,20 +334,9 @@ def register():
         if not saved.data:
             raise Exception("Student profile could not be saved.")
 
-        # Sign in after account creation
-        login_result = supabase.auth.sign_in_with_password({
-            "email": internal_email,
-            "password": password
-        })
-
-        if not login_result.session:
-            raise Exception("Login session could not be created.")
-
         return jsonify({
             "success": True,
-            "message": "Registration successful!",
-            "access_token": login_result.session.access_token,
-            "profile": format_profile(saved.data[0])
+            "message": "Student account created successfully! You can now log in."
         }), 201
 
     except Exception as error:
@@ -363,20 +344,9 @@ def register():
         print("Registration error:", str(error), flush=True)
         traceback.print_exc()
 
-        # Remove newly created Auth user if profile creation failed
         if auth_user_id:
             try:
-                profile_check = (
-                    supabase.table("profiles")
-                    .select("id")
-                    .eq("id", auth_user_id)
-                    .maybe_single()
-                    .execute()
-                )
-
-                if not profile_check.data:
-                    supabase.auth.admin.delete_user(auth_user_id)
-
+                supabase_admin.auth.admin.delete_user(auth_user_id)
             except Exception:
                 print("Auth cleanup failed.", flush=True)
                 traceback.print_exc()
@@ -385,7 +355,7 @@ def register():
 
         if "already" in error_text or "duplicate" in error_text:
             return jsonify({
-                "error": "This username may already be registered."
+                "error": "This username or admission number may already be registered."
             }), 409
 
         return jsonify({
@@ -395,14 +365,15 @@ def register():
 
 # ==========================================
 # AUTHENTICATION - LOGIN
+# Uses a separate Publishable-key client
 # ==========================================
 
 @app.route("/api/auth/login", methods=["POST"])
 def login():
 
-    if supabase is None:
+    if not SUPABASE_URL or not SUPABASE_PUBLISHABLE_KEY:
         return jsonify({
-            "error": "Supabase is not configured."
+            "error": "Supabase login is not configured."
         }), 503
 
     data = get_json()
@@ -422,7 +393,18 @@ def login():
 
     try:
 
-        result = supabase.auth.sign_in_with_password({
+        # Create a fresh client for this login request.
+        # Never sign a student into the admin client.
+        login_client = create_client(
+            SUPABASE_URL,
+            SUPABASE_PUBLISHABLE_KEY,
+            options=ClientOptions(
+                auto_refresh_token=False,
+                persist_session=False
+            )
+        )
+
+        result = login_client.auth.sign_in_with_password({
             "email": username_to_internal_email(username),
             "password": password
         })
@@ -446,8 +428,10 @@ def login():
             "profile": format_profile(profile)
         }), 200
 
-    except Exception:
-        print("Login failed.", flush=True)
+    except Exception as error:
+
+        print("Login failed:", str(error), flush=True)
+        traceback.print_exc()
 
         return jsonify({
             "error": "Incorrect username or password."
@@ -504,8 +488,6 @@ def auth_logout():
             "error": error
         }), 401
 
-    # The frontend clears its stored session token.
-    # Access tokens remain valid until expiry unless separately revoked.
     return jsonify({
         "success": True,
         "message": "Logout request accepted."
@@ -544,7 +526,7 @@ def get_timetable():
 
 
 # ==========================================
-# SAVE TIMETABLE - TEMPORARY ADMIN KEY
+# SAVE TIMETABLE
 # ==========================================
 
 @app.route("/api/timetable", methods=["PUT"])
@@ -563,7 +545,6 @@ def save_timetable():
         }), 403
 
     data = get_json()
-
     timetable_data = data.get("timetable", data)
 
     if not isinstance(timetable_data, (dict, list)):
