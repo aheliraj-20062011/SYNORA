@@ -685,6 +685,86 @@ def create_lost_found():
         return jsonify({
             "error": "Could not submit your report."
         }), 500
+
+# ==========================================
+# UPDATE LOST & FOUND STATUS - ADMIN ONLY
+# ==========================================
+
+@app.route("/api/lost-found/<item_id>", methods=["PATCH"])
+def update_lost_found(item_id):
+
+    user, error = get_authenticated_user()
+    if error:
+        return jsonify({"error": error}), 401
+
+    try:
+        profile = get_user_profile(user.id)
+
+        if not profile or profile.get("role") != "admin":
+            return jsonify({"error": "Admin access required."}), 403
+
+        data = get_json()
+        status = str(data.get("status", "")).strip()
+
+        if status not in ["Open", "Returned"]:
+            return jsonify({"error": "Invalid report status."}), 400
+
+        result = (
+            supabase_admin.table("lost_found")
+            .update({"status": status})
+            .eq("id", item_id)
+            .execute()
+        )
+
+        if not result.data:
+            return jsonify({"error": "Report not found."}), 404
+
+        return jsonify({
+            "success": True,
+            "item": result.data[0]
+        }), 200
+
+    except Exception:
+        traceback.print_exc()
+        return jsonify({"error": "Could not update report."}), 500
+
+
+# ==========================================
+# DELETE LOST & FOUND REPORT - ADMIN ONLY
+# ==========================================
+
+@app.route("/api/lost-found/<item_id>", methods=["DELETE"])
+def delete_lost_found(item_id):
+
+    user, error = get_authenticated_user()
+    if error:
+        return jsonify({"error": error}), 401
+
+    try:
+        profile = get_user_profile(user.id)
+
+        if not profile or profile.get("role") != "admin":
+            return jsonify({"error": "Admin access required."}), 403
+
+        result = (
+            supabase_admin.table("lost_found")
+            .delete()
+            .eq("id", item_id)
+            .execute()
+        )
+
+        if not result.data:
+            return jsonify({"error": "Report not found."}), 404
+
+        return jsonify({
+            "success": True,
+            "message": "Report deleted successfully."
+        }), 200
+
+    except Exception:
+        traceback.print_exc()
+        return jsonify({"error": "Could not delete report."}), 500
+
         # ==========================================
 # CAMPUS ISSUES - SUPABASE API
 # ==========================================
