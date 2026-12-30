@@ -4,4 +4,4 @@ flask-cors
 python-dotenv
 google-genai
 gunicorn
-supabase
+supabase==2.27.0
