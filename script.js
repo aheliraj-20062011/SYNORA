@@ -587,6 +587,8 @@ $("registerRole").addEventListener("change", () => {
 
 // CREATE ACCOUNT — SUPABASE
 
+// CREATE ACCOUNT — SUPABASE
+
 $("registerForm").addEventListener("submit", async event => {
   event.preventDefault();
 
@@ -601,26 +603,17 @@ $("registerForm").addEventListener("submit", async event => {
   const rollNumber = $("registerRoll").value.trim();
   const studentHouse = $("registerHouse").value;
   const admissionNumber = $("registerAdmission").value.trim();
+  const adminCode = $("adminCode").value.trim();
 
   $("registerMessage").classList.remove("success");
 
-  if (!role) {
-    showMessage("registerMessage", "Please select an account type.", false, 0);
+  if (!name || !username || !password || !confirm || !role) {
+    showMessage("registerMessage", "Please fill in all required fields.", false, 0);
     return;
   }
 
-  if (role !== "student") {
-    showMessage(
-      "registerMessage",
-      "Admin registration will be enabled after secure administrator setup.",
-      false,
-      0
-    );
-    return;
-  }
-
-  if (username.length < 3) {
-    showMessage("registerMessage", "Username must contain at least 3 characters.", false, 0);
+  if (!/^[a-z0-9_]{3,30}$/.test(username)) {
+    showMessage("registerMessage", "Username must contain 3–30 letters, numbers or underscores.", false, 0);
     return;
   }
 
@@ -634,32 +627,58 @@ $("registerForm").addEventListener("submit", async event => {
     return;
   }
 
-  if (!name || !admissionNumber || !studentClass || !section || !rollNumber || !studentHouse) {
-    showMessage("registerMessage", "Please fill in all student details.", false, 0);
+  if (role === "student") {
+    if (!admissionNumber || !studentClass || !section || !rollNumber || !studentHouse) {
+      showMessage("registerMessage", "Please fill in all student details.", false, 0);
+      return;
+    }
+  } else if (role === "admin") {
+    if (!adminCode) {
+      showMessage("registerMessage", "Please enter the Admin Access Code.", false, 0);
+      return;
+    }
+  } else {
+    showMessage("registerMessage", "Invalid account type.", false, 0);
     return;
   }
 
   const submitButton = $("registerForm").querySelector('[type="submit"]');
+
   if (submitButton) submitButton.disabled = true;
 
-  showMessage("registerMessage", "Creating your student account...", false, 0);
+  showMessage("registerMessage", "Creating your account...", false, 0);
 
   try {
-    const response = await fetch(`${API_BASE_URL}/api/auth/register`, {
+    const isAdmin = role === "admin";
+
+    const endpoint = isAdmin
+      ? "/api/auth/register-admin"
+      : "/api/auth/register";
+
+    const accountData = isAdmin
+      ? {
+          name,
+          username,
+          password,
+          adminCode
+        }
+      : {
+          name,
+          username,
+          password,
+          admissionNumber,
+          class: studentClass,
+          section,
+          rollNumber,
+          house: studentHouse
+        };
+
+    const response = await fetch(`${API_BASE_URL}${endpoint}`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json"
       },
-      body: JSON.stringify({
-        name,
-        username,
-        password,
-        admissionNumber,
-        class: studentClass,
-        section,
-        rollNumber,
-        house: studentHouse
-      })
+      body: JSON.stringify(accountData)
     });
 
     const result = await response.json();
@@ -670,7 +689,7 @@ $("registerForm").addEventListener("submit", async event => {
 
     showMessage(
       "registerMessage",
-      "Student account created successfully! You can now log in.",
+      result.message || "Account created successfully! You can now log in.",
       true,
       5000
     );
@@ -680,13 +699,12 @@ $("registerForm").addEventListener("submit", async event => {
 
   } catch (error) {
     showMessage("registerMessage", error.message, false, 0);
-    console.error("Supabase registration error:", error);
+    console.error("Registration error:", error);
 
   } finally {
     if (submitButton) submitButton.disabled = false;
   }
 });
-
 function toggleStudentRegistrationFields() {
   const role = $("registerRole").value;
   const isStudent = role === "student";

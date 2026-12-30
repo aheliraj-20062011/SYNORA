@@ -361,6 +361,110 @@ def register():
         return jsonify({
             "error": "Registration failed. Please check your details and try again."
         }), 400
+        # ==========================================
+# ADMIN REGISTRATION - SECURE SETUP
+# ==========================================
+
+@app.route("/api/auth/register-admin", methods=["POST"])
+def register_admin():
+
+    if supabase_admin is None:
+        return jsonify({"error": "Supabase is not configured."}), 503
+
+    admin_registration_key = os.getenv("ADMIN_REGISTRATION_KEY")
+
+    if not admin_registration_key:
+        return jsonify({
+            "error": "Admin registration is not configured on the server."
+        }), 503
+
+    data = get_json()
+
+    name = str(data.get("name", "")).strip()
+    username = str(data.get("username", "")).strip().lower()
+    password = str(data.get("password", ""))
+    supplied_code = str(data.get("adminCode", ""))
+
+    if not all([name, username, password, supplied_code]):
+        return jsonify({"error": "Please complete all required fields."}), 400
+
+    if not 3 <= len(username) <= 30 or not re.fullmatch(r"[a-z0-9_]+", username):
+        return jsonify({
+            "error": "Username must contain 3–30 letters, numbers or underscores."
+        }), 400
+
+    if len(password) < 8:
+        return jsonify({
+            "error": "Password must contain at least 8 characters."
+        }), 400
+
+    if not hmac.compare_digest(supplied_code, admin_registration_key):
+        return jsonify({"error": "Invalid Admin Access Code."}), 403
+
+    auth_user_id = None
+
+    try:
+        existing = (
+            supabase_admin.table("profiles")
+            .select("id")
+            .eq("username", username)
+            .limit(1)
+            .execute()
+        )
+
+        if existing.data:
+            return jsonify({"error": "This username is already taken."}), 409
+
+        auth_result = supabase_admin.auth.admin.create_user({
+            "email": username_to_internal_email(username),
+            "password": password,
+            "email_confirm": True,
+            "user_metadata": {
+                "username": username,
+                "full_name": name
+            }
+        })
+
+        auth_user = auth_result.user
+
+        if not auth_user:
+            return jsonify({"error": "Admin account could not be created."}), 400
+
+        auth_user_id = str(auth_user.id)
+
+        profile_data = {
+            "id": auth_user_id,
+            "username": username,
+            "full_name": name,
+            "role": "admin"
+        }
+
+        saved = (
+            supabase_admin.table("profiles")
+            .insert(profile_data)
+            .execute()
+        )
+
+        if not saved.data:
+            raise Exception("Admin profile could not be saved.")
+
+        return jsonify({
+            "success": True,
+            "message": "Admin account created successfully. You can now log in."
+        }), 201
+
+    except Exception:
+        traceback.print_exc()
+
+        if auth_user_id:
+            try:
+                supabase_admin.auth.admin.delete_user(auth_user_id)
+            except Exception:
+                traceback.print_exc()
+
+        return jsonify({
+            "error": "Admin registration failed. Please check the profile table setup."
+        }), 400
 
 
 # ==========================================
