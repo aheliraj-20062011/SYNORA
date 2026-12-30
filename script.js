@@ -1423,7 +1423,7 @@ $("lostForm").addEventListener("submit", async event => {
   }
 });
 
-function renderLost() {
+async function renderLost() {
   const isAdmin = currentUser?.role === "admin";
 
   const search = $("lostSearch")?.value.trim().toLowerCase() || "";
@@ -1431,40 +1431,33 @@ function renderLost() {
   const statusFilter = $("lostStatusFilter")?.value || "All";
 
   const filteredItems = lostItems.filter(item => {
-
-    const type = item.type ||
-      (["Lost", "Found"].includes(item.status) ? item.status : "Lost");
-
+    const type = item.type || "Lost";
     const status = item.status === "Returned" ? "Returned" : "Open";
 
     const matchesSearch =
-      item.title.toLowerCase().includes(search) ||
-      item.description.toLowerCase().includes(search);
+      (item.title || "").toLowerCase().includes(search) ||
+      (item.description || "").toLowerCase().includes(search);
 
-    const matchesType =
-      typeFilter === "All" || type === typeFilter;
-
-    const matchesStatus =
-      statusFilter === "All" || status === statusFilter;
+    const matchesType = typeFilter === "All" || type === typeFilter;
+    const matchesStatus = statusFilter === "All" || status === statusFilter;
 
     return matchesSearch && matchesType && matchesStatus;
   });
 
-  $("lostList").innerHTML = filteredItems.map(item => {
-
-    const type = item.type ||
-      (["Lost", "Found"].includes(item.status) ? item.status : "Lost");
-
+  const reportsHTML = filteredItems.map(item => {
+    const type = item.type || "Lost";
     const status = item.status === "Returned" ? "Returned" : "Open";
 
     return `
       <article class="record">
-        <h3>${escapeHTML(item.title)}</h3>
-        <p>${escapeHTML(item.description)}</p>
+        <h3>${escapeHTML(item.title || "Untitled Report")}</h3>
+        <p>${escapeHTML(item.description || "")}</p>
         <p>Report Type: <strong>${escapeHTML(type)}</strong></p>
         <p>Date: ${escapeHTML(item.date || "Not specified")}</p>
 
-        ${isAdmin ? `<p>Reported by: ${escapeHTML(item.user || "Unknown")}</p>` : ""}
+        ${isAdmin ? `
+          <p>Reported by: ${escapeHTML(item.user || "Unknown")}</p>
+        ` : ""}
 
         <span class="status ${statusClass(status)}">
           ${escapeHTML(status)}
@@ -1475,13 +1468,15 @@ function renderLost() {
         ${isAdmin ? `
           <div class="record-actions">
             ${status !== "Returned" ? `
-              <button type="button" data-return-lost="${item.id}">
+              <button type="button"
+                data-return-lost="${escapeHTML(String(item.id))}">
                 Mark as Returned
               </button>
             ` : ""}
 
-            <button type="button" class="btn-danger"
-              data-delete-lost="${item.id}">
+            <button type="button"
+              class="btn-danger"
+              data-delete-lost="${escapeHTML(String(item.id))}">
               Delete Report
             </button>
           </div>
@@ -1490,36 +1485,98 @@ function renderLost() {
     `;
   }).join("") || "<p>No matching reports found.</p>";
 
-  $("lostList").querySelectorAll("[data-return-lost]").forEach(button => {
-    button.addEventListener("click", () => {
-      if (currentUser?.role !== "admin") return;
+  // Student Lost & Found page
+  const studentList = $("lostList");
+  if (studentList) {
+    studentList.innerHTML = reportsHTML;
+  }
 
-      const item = lostItems.find(i =>
-        i.id === Number(button.dataset.returnLost)
-      );
+  // Admin Panel Lost & Found section
+  const adminList = $("adminLostList");
+  if (adminList) {
+    adminList.innerHTML = isAdmin
+      ? reportsHTML
+      : "";
+  }
 
-      if (!item) return;
+  // Attach admin action buttons
+  if (!isAdmin) return;
 
-      item.status = "Returned";
-      saveData(STORAGE.lost, lostItems);
-      renderAll();
+  const containers = [studentList, adminList].filter(Boolean);
+
+  containers.forEach(container => {
+    container.querySelectorAll("[data-return-lost]").forEach(button => {
+      button.addEventListener("click", async () => {
+        const itemId = button.dataset.returnLost;
+        const token = localStorage.getItem("synora_access_token");
+
+        try {
+          button.disabled = true;
+
+          const response = await fetch(
+            `${API_BASE_URL}/api/lost-found/${encodeURIComponent(itemId)}`,
+            {
+              method: "PATCH",
+              headers: {
+                "Authorization": `Bearer ${token}`,
+                "Content-Type": "application/json"
+              },
+              body: JSON.stringify({ status: "Returned" })
+            }
+          );
+
+          const result = await response.json();
+
+          if (!response.ok) {
+            throw new Error(result.error || "Could not update report.");
+          }
+
+          await loadLostReports();
+          renderAll();
+        } catch (error) {
+          alert(error.message);
+          button.disabled = false;
+        }
+      });
     });
-  });
 
-  $("lostList").querySelectorAll("[data-delete-lost]").forEach(button => {
-    button.addEventListener("click", () => {
-      if (currentUser?.role !== "admin") return;
-      if (!confirm("Delete this report?")) return;
+    container.querySelectorAll("[data-delete-lost]").forEach(button => {
+      button.addEventListener("click", async () => {
+        if (!confirm("Are you sure you want to delete this report?")) return;
 
-      lostItems = lostItems.filter(i =>
-        i.id !== Number(button.dataset.deleteLost)
-      );
+        const itemId = button.dataset.deleteLost;
+        const token = localStorage.getItem("synora_access_token");
 
-      saveData(STORAGE.lost, lostItems);
-      renderAll();
+        try {
+          button.disabled = true;
+
+          const response = await fetch(
+            `${API_BASE_URL}/api/lost-found/${encodeURIComponent(itemId)}`,
+            {
+              method: "DELETE",
+              headers: {
+                "Authorization": `Bearer ${token}`
+              }
+            }
+          );
+
+          const result = await response.json();
+
+          if (!response.ok) {
+            throw new Error(result.error || "Could not delete report.");
+          }
+
+          await loadLostReports();
+          renderAll();
+        } catch (error) {
+          alert(error.message);
+          button.disabled = false;
+        }
+      });
     });
   });
 }
+
 // LOST & FOUND SEARCH AND FILTERS
 
 ["lostSearch", "lostTypeFilter", "lostStatusFilter"].forEach(id => {
