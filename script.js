@@ -1053,10 +1053,11 @@ $("complaintForm").addEventListener("submit", async event => {
 // RENDER COMPLAINTS
 // ==========================================
 
+
 function renderComplaints() {
   const isAdmin = currentUser?.role === "admin";
 
- const visibleComplaints = complaints;
+  const visibleComplaints = complaints;
 
   $("complaintList").innerHTML = visibleComplaints.map(item => `
     <article class="record">
@@ -1065,6 +1066,7 @@ function renderComplaints() {
       <p>Category: ${escapeHTML(item.category)}</p>
       <p>Submitted by: ${escapeHTML(item.user)}</p>
       <p>Date: ${escapeHTML(item.date)}</p>
+
       <span class="status ${statusClass(item.status)}">
         ${escapeHTML(item.status)}
       </span>
@@ -1079,61 +1081,81 @@ function renderComplaints() {
       <p>${escapeHTML(item.description)}</p>
       <p>Category: ${escapeHTML(item.category)}</p>
       <p>By: ${escapeHTML(item.user)}</p>
+
       <span class="status ${statusClass(item.status)}">
         ${escapeHTML(item.status)}
       </span>
 
       <div class="record-actions">
-        ${item.status !== "In Progress" ? `
-          <button data-status="In Progress" data-id="${item.id}">
-            In Progress
-          </button>
-        ` : ""}
+        <button
+          data-status="Pending"
+          data-id="${item.id}"
+          ${item.status === "Pending" ? "disabled" : ""}
+        >
+          Pending
+        </button>
 
-        ${item.status !== "Resolved" ? `
-          <button data-status="Resolved" data-id="${item.id}">
-            Resolved
-          </button>
-        ` : ""}
+        <button
+          data-status="In Progress"
+          data-id="${item.id}"
+          ${item.status === "In Progress" ? "disabled" : ""}
+        >
+          In Progress
+        </button>
+
+        <button
+          data-status="Resolved"
+          data-id="${item.id}"
+          ${item.status === "Resolved" ? "disabled" : ""}
+        >
+          Resolved
+        </button>
       </div>
     </article>
   `).join("") || "<p>No complaints available.</p>";
 
-  $("adminComplaintList").querySelectorAll("[data-status]").forEach(button => {
-    button.addEventListener("click", async () => {
-      if (currentUser?.role !== "admin") return;
+  $("adminComplaintList")
+    .querySelectorAll("[data-status]")
+    .forEach(button => {
 
-      try {
-        const token = localStorage.getItem("synora_access_token");
+      button.addEventListener("click", async () => {
+        if (currentUser?.role !== "admin") return;
+        if (button.disabled) return;
 
-        const response = await fetch(
-          `${API_BASE_URL}/api/campus-issues/${button.dataset.id}`,
-          {
-            method: "PATCH",
-            headers: {
-              "Content-Type": "application/json",
-              "Authorization": `Bearer ${token}`
-            },
-            body: JSON.stringify({
-              status: button.dataset.status
-            })
+        button.disabled = true;
+
+        try {
+          const token = localStorage.getItem("synora_access_token");
+
+          const response = await fetch(
+            `${API_BASE_URL}/api/campus-issues/${button.dataset.id}`,
+            {
+              method: "PATCH",
+              headers: {
+                "Content-Type": "application/json",
+                "Authorization": `Bearer ${token}`
+              },
+              body: JSON.stringify({
+                status: button.dataset.status
+              })
+            }
+          );
+
+          const result = await response.json();
+
+          if (!response.ok) {
+            throw new Error(result.error || "Status update failed.");
           }
-        );
 
-        const result = await response.json();
+          await loadComplaints();
 
-        if (!response.ok) {
-          throw new Error(result.error || "Status update failed.");
+        } catch (error) {
+          console.error("Complaint status error:", error);
+          alert(error.message);
+          button.disabled = false;
         }
-
-        await loadComplaints();
-
-      } catch (error) {
-        console.error("Complaint status error:", error);
-        alert(error.message);
-      }
+      });
     });
-  });
 }
 
 // STUDENT SUGGESTIONS
