@@ -771,6 +771,7 @@ $("loginForm").addEventListener("submit", async event => {
     $("loginMessage").textContent = "Login successful!";
 
     openApp();
+    loadComplaints();
 
   } catch (error) {
     console.error("Supabase login error:", error);
@@ -916,34 +917,128 @@ function statusClass(status) {
 
 // COMPLAINTS
 
-$("complaintForm").addEventListener("submit", event => {
+
+// ==========================================
+// COMPLAINTS - SUPABASE CONNECTION
+// ==========================================
+
+async function loadComplaints() {
+  try {
+    const token = localStorage.getItem("synora_access_token");
+
+    const response = await fetch(`${API_BASE_URL}/api/campus-issues`, {
+      headers: {
+        "Authorization": `Bearer ${token}`
+      }
+    });
+
+    const result = await response.json();
+
+    if (!response.ok) {
+      throw new Error(result.error || "Could not load complaints.");
+    }
+
+    const mappedComplaints = (result.issues || []).map(item => ({
+      id: item.id,
+      user: item.student_name || "Anonymous",
+      username: item.username || "",
+      title: item.title,
+      category: item.category,
+      description: item.description,
+      status: item.status,
+      date: item.created_at
+        ? new Date(item.created_at).toLocaleDateString()
+        : "Recently",
+      is_anonymous: item.is_anonymous
+    }));
+
+    complaints.splice(0, complaints.length, ...mappedComplaints);
+
+    renderComplaints();
+
+  } catch (error) {
+    console.error("Campus Issues loading error:", error);
+    showMessage("complaintMessage", error.message);
+  }
+}
+
+
+// ==========================================
+// SUBMIT COMPLAINT
+// ==========================================
+
+$("complaintForm").addEventListener("submit", async event => {
   event.preventDefault();
 
   if (!currentUser) return;
 
-  complaints.push({
-    id: Date.now(),
-    user: currentUser.name,
-    username: currentUser.username,
-    title: $("complaintTitle").value.trim(),
-    category: $("complaintCategory").value,
-    description: $("complaintDescription").value.trim(),
-    status: "Pending",
-    date: new Date().toLocaleDateString()
-  });
+  const title = $("complaintTitle").value.trim();
+  const category = $("complaintCategory").value;
+  const description = $("complaintDescription").value.trim();
 
-  saveData(STORAGE.complaints, complaints);
+  const isAnonymous =
+    $("complaintAnonymous")?.checked || false;
 
-  $("complaintForm").reset();
-  showMessage("complaintMessage", "Complaint submitted successfully!", true);
+  if (!title || !category || !description) {
+    showMessage("complaintMessage", "Please fill in all fields.");
+    return;
+  }
 
-  renderAll();
+  const button = $("complaintForm").querySelector('[type="submit"]');
+  button.disabled = true;
+
+  showMessage("complaintMessage", "Submitting complaint...");
+
+  try {
+    const token = localStorage.getItem("synora_access_token");
+
+    const response = await fetch(`${API_BASE_URL}/api/campus-issues`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": `Bearer ${token}`
+      },
+      body: JSON.stringify({
+        title,
+        category,
+        description,
+        is_anonymous: isAnonymous
+      })
+    });
+
+    const result = await response.json();
+
+    if (!response.ok) {
+      throw new Error(result.error || "Complaint submission failed.");
+    }
+
+    $("complaintForm").reset();
+
+    await loadComplaints();
+
+    showMessage(
+      "complaintMessage",
+      "Complaint submitted successfully!",
+      true
+    );
+
+  } catch (error) {
+    console.error("Complaint submission error:", error);
+    showMessage("complaintMessage", error.message);
+  } finally {
+    button.disabled = false;
+  }
 });
 
+
+// ==========================================
+// RENDER COMPLAINTS
+// ==========================================
+
 function renderComplaints() {
-  const visibleComplaints = currentUser?.role === "admin"
-    ? complaints
-    : complaints.filter(item => item.username === currentUser?.username);
+  const isAdmin = currentUser?.role === "admin";
+
+ const visibleComplaints = complaints;
 
   $("complaintList").innerHTML = visibleComplaints.map(item => `
     <article class="record">
@@ -951,44 +1046,78 @@ function renderComplaints() {
       <p>${escapeHTML(item.description)}</p>
       <p>Category: ${escapeHTML(item.category)}</p>
       <p>Submitted by: ${escapeHTML(item.user)}</p>
-      <span class="status ${statusClass(item.status)}">${escapeHTML(item.status)}</span>
+      <p>Date: ${escapeHTML(item.date)}</p>
+      <span class="status ${statusClass(item.status)}">
+        ${escapeHTML(item.status)}
+      </span>
     </article>
   `).join("") || "<p>No complaints submitted yet.</p>";
+
+  if (!isAdmin) return;
 
   $("adminComplaintList").innerHTML = complaints.map(item => `
     <article class="record">
       <h3>${escapeHTML(item.title)}</h3>
       <p>${escapeHTML(item.description)}</p>
+      <p>Category: ${escapeHTML(item.category)}</p>
       <p>By: ${escapeHTML(item.user)}</p>
-      <span class="status ${statusClass(item.status)}">${escapeHTML(item.status)}</span>
+      <span class="status ${statusClass(item.status)}">
+        ${escapeHTML(item.status)}
+      </span>
 
       <div class="record-actions">
-        <button data-status="In Progress" data-id="${item.id}">
-          In Progress
-        </button>
-        <button data-status="Resolved" data-id="${item.id}">
-          Resolved
-        </button>
+        ${item.status !== "In Progress" ? `
+          <button data-status="In Progress" data-id="${item.id}">
+            In Progress
+          </button>
+        ` : ""}
+
+        ${item.status !== "Resolved" ? `
+          <button data-status="Resolved" data-id="${item.id}">
+            Resolved
+          </button>
+        ` : ""}
       </div>
     </article>
   `).join("") || "<p>No complaints available.</p>";
 
   $("adminComplaintList").querySelectorAll("[data-status]").forEach(button => {
-    button.addEventListener("click", () => {
+    button.addEventListener("click", async () => {
       if (currentUser?.role !== "admin") return;
 
-      const item = complaints.find(c =>
-        c.id === Number(button.dataset.id)
-      );
+      try {
+        const token = localStorage.getItem("synora_access_token");
 
-      if (!item) return;
+        const response = await fetch(
+          `${API_BASE_URL}/api/campus-issues/${button.dataset.id}`,
+          {
+            method: "PATCH",
+            headers: {
+              "Content-Type": "application/json",
+              "Authorization": `Bearer ${token}`
+            },
+            body: JSON.stringify({
+              status: button.dataset.status
+            })
+          }
+        );
 
-      item.status = button.dataset.status;
-      saveData(STORAGE.complaints, complaints);
-      renderAll();
+        const result = await response.json();
+
+        if (!response.ok) {
+          throw new Error(result.error || "Status update failed.");
+        }
+
+        await loadComplaints();
+
+      } catch (error) {
+        console.error("Complaint status error:", error);
+        alert(error.message);
+      }
     });
   });
 }
+
 // STUDENT SUGGESTIONS
 
 $("suggestionForm").addEventListener("submit", event => {

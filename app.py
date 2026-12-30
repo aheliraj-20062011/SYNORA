@@ -581,6 +581,135 @@ def create_lost_found():
         return jsonify({
             "error": "Could not submit your report."
         }), 500
+        # ==========================================
+# CAMPUS ISSUES - SUPABASE API
+# ==========================================
+
+@app.route("/api/campus-issues", methods=["GET"])
+def get_campus_issues():
+    user, error = get_authenticated_user()
+    if error:
+        return jsonify({"error": error}), 401
+
+    try:
+        profile = get_user_profile(user.id)
+        if not profile:
+            return jsonify({"error": "Profile not found."}), 404
+
+        query = supabase_admin.table("campus_issues").select("*")
+
+        # Students see only their own reports; admins see all reports.
+        if profile.get("role") != "admin":
+            query = query.eq("student_id", user.id)
+
+        result = query.execute()
+
+        return jsonify({
+            "success": True,
+            "issues": result.data or []
+        }), 200
+
+    except Exception:
+        traceback.print_exc()
+        return jsonify({"error": "Could not load campus issues."}), 500
+
+
+@app.route("/api/campus-issues", methods=["POST"])
+def create_campus_issue():
+    user, error = get_authenticated_user()
+    if error:
+        return jsonify({"error": error}), 401
+
+    try:
+        profile = get_user_profile(user.id)
+        if not profile:
+            return jsonify({"error": "Profile not found."}), 404
+
+        data = get_json()
+
+        title = str(data.get("title", "")).strip()
+        category = str(data.get("category", "")).strip()
+        description = str(data.get("description", "")).strip()
+        is_anonymous = data.get("is_anonymous", False)
+
+        if not title or not category or not description:
+            return jsonify({"error": "Please fill in all required fields."}), 400
+
+        if len(title) > 100 or len(description) > 1000:
+            return jsonify({"error": "Title or description is too long."}), 400
+
+        if not isinstance(is_anonymous, bool):
+            return jsonify({"error": "Invalid anonymous option."}), 400
+
+        student_name = (
+            "Anonymous"
+            if is_anonymous
+            else profile.get("name") or profile.get("full_name") or profile.get("username") or "Student"
+        )
+
+        issue = {
+            "student_id": user.id,
+            "student_name": student_name,
+            "category": category,
+            "title": title,
+            "description": description,
+            "is_anonymous": is_anonymous,
+            "status": "Pending"
+        }
+
+        result = (
+            supabase_admin.table("campus_issues")
+            .insert(issue)
+            .execute()
+        )
+
+        return jsonify({
+            "success": True,
+            "issue": result.data[0]
+        }), 201
+
+    except Exception:
+        traceback.print_exc()
+        return jsonify({"error": "Could not submit campus issue."}), 500
+
+
+@app.route("/api/campus-issues/<int:issue_id>", methods=["PATCH"])
+def update_campus_issue(issue_id):
+    user, error = get_authenticated_user()
+    if error:
+        return jsonify({"error": error}), 401
+
+    try:
+        profile = get_user_profile(user.id)
+
+        # Never trust the role sent by the browser.
+        if not profile or profile.get("role") != "admin":
+            return jsonify({"error": "Admin access required."}), 403
+
+        data = get_json()
+        status = str(data.get("status", "")).strip()
+
+        if status not in ["Pending", "In Progress", "Resolved"]:
+            return jsonify({"error": "Invalid issue status."}), 400
+
+        result = (
+            supabase_admin.table("campus_issues")
+            .update({"status": status})
+            .eq("id", issue_id)
+            .execute()
+        )
+
+        if not result.data:
+            return jsonify({"error": "Issue not found."}), 404
+
+        return jsonify({
+            "success": True,
+            "issue": result.data[0]
+        }), 200
+
+    except Exception:
+        traceback.print_exc()
+        return jsonify({"error": "Could not update issue status."}), 500
 
 # ==========================================
 # GET TIMETABLE
