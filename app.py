@@ -121,17 +121,22 @@ def get_authenticated_user():
         return None, "Your session is invalid or expired."
 
 
+
 def get_user_profile(user_id):
 
     result = (
         supabase_admin.table("profiles")
         .select("*")
         .eq("id", str(user_id))
-        .maybe_single()
+        .limit(1)
         .execute()
     )
 
-    return result.data
+    if result is None or not result.data:
+        return None
+
+    return result.data[0]
+
 
 
 def format_profile(profile):
