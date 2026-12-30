@@ -788,8 +788,10 @@ $("loginForm").addEventListener("submit", async event => {
 
     $("loginMessage").textContent = "Login successful!";
 
-    openApp();
-    loadComplaints();
+   openApp();
+
+loadComplaints();
+loadLostReports();
 
   } catch (error) {
     console.error("Supabase login error:", error);
@@ -2653,7 +2655,6 @@ function renderAll() {
   populateClubSelectors();
   renderAchievements();
   populateAchievementStudents();
-
   // EVENT REGISTRATIONS
   renderMyEventRegistrations();
   renderAdminEventRegistrations();
