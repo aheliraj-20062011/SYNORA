@@ -20,7 +20,21 @@ BASE_DIR = Path(__file__).resolve().parent
 load_dotenv(BASE_DIR / ".env")
 
 app = Flask(__name__)
-CORS(app)
+CORS(
+    app,
+    resources={
+        r"/api/*": {
+            "origins": [
+                "http://127.0.0.1:5500",
+                "http://localhost:5500",
+                "https://aheliraj-20062011.github.io"
+            ]
+        }
+    },
+    allow_headers=["Content-Type", "Authorization"],
+    methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    supports_credentials=False
+)
 
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
 ADMIN_KEY = os.getenv("TIMETABLE_ADMIN_KEY")
@@ -28,6 +42,7 @@ ADMIN_KEY = os.getenv("TIMETABLE_ADMIN_KEY")
 SUPABASE_URL = os.getenv("SUPABASE_URL")
 SUPABASE_SECRET_KEY = os.getenv("SUPABASE_SECRET_KEY")
 SUPABASE_PUBLISHABLE_KEY = os.getenv("SUPABASE_PUBLISHABLE_KEY")
+print("Publishable key loaded:", bool(SUPABASE_PUBLISHABLE_KEY), flush=True)
 
 # ==========================================
 # GEMINI AI
@@ -62,6 +77,25 @@ if SUPABASE_URL and SUPABASE_SECRET_KEY:
         traceback.print_exc()
 else:
     print("Supabase admin credentials are missing.", flush=True)
+    # ==========================================
+# SUPABASE AUTH CLIENT
+# Publishable key: login operations
+# ==========================================
+
+supabase_auth = None
+
+if SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY:
+    try:
+        supabase_auth = create_client(
+            SUPABASE_URL,
+            SUPABASE_PUBLISHABLE_KEY
+        )
+        print("Supabase auth client initialized.", flush=True)
+    except Exception:
+        print("Supabase auth initialization failed.", flush=True)
+        traceback.print_exc()
+else:
+    print("Supabase login credentials are missing.", flush=True)
 
 # ==========================================
 # SQLITE TIMETABLE
@@ -474,8 +508,14 @@ def register_admin():
 
 @app.route("/api/auth/login", methods=["POST"])
 def login():
+    print("LOGIN ROUTE REACHED!", flush=True)
+    print("LOGIN CHECK URL:", bool(SUPABASE_URL), flush=True)
+    print("LOGIN CHECK KEY:", bool(SUPABASE_PUBLISHABLE_KEY), flush=True)
+    print("LOGIN CHECK AUTH:", bool(supabase_auth), flush=True)
 
-    if not SUPABASE_URL or not SUPABASE_PUBLISHABLE_KEY:
+    if not SUPABASE_URL or not SUPABASE_PUBLISHABLE_KEY or not supabase_auth:
+        print("LOGIN CONFIG CHECK FAILED", flush=True)
+
         return jsonify({
             "error": "Supabase login is not configured."
         }), 503
@@ -496,14 +536,7 @@ def login():
         }), 401
 
     try:
-
-        # Create a fresh client for this login request.
-        # Never sign a student into the admin client.
-        login_client = create_client(
-    SUPABASE_URL,
-    SUPABASE_PUBLISHABLE_KEY
-)
-        result = login_client.auth.sign_in_with_password({
+        result = supabase_auth.auth.sign_in_with_password({
             "email": username_to_internal_email(username),
             "password": password
         })
@@ -528,7 +561,6 @@ def login():
         }), 200
 
     except Exception as error:
-
         print("Login failed:", str(error), flush=True)
         traceback.print_exc()
 
@@ -896,6 +928,197 @@ def update_campus_issue(issue_id):
         return jsonify({"error": "Could not update issue status."}), 500
 
 # ==========================================
+# STUDENT SUGGESTIONS - SUPABASE API
+# Table: student_suggestions
+# ==========================================
+
+@app.route("/api/suggestions", methods=["GET"])
+def get_suggestions():
+    user, error = get_authenticated_user()
+    if error:
+        return jsonify({"error": error}), 401
+
+    try:
+        profile = get_user_profile(user.id)
+        if not profile:
+            return jsonify({"error": "Profile not found."}), 404
+
+        query = (
+            supabase_admin.table("student_suggestions")
+            .select("*")
+            .order("created_at", desc=True)
+        )
+
+        # Students can see only their own suggestions.
+        # Admins can see all suggestions.
+        if profile.get("role") != "admin":
+            query = query.eq("student_id", str(user.id))
+
+        result = query.execute()
+
+        return jsonify({
+            "success": True,
+            "suggestions": result.data or []
+        }), 200
+
+    except Exception:
+        traceback.print_exc()
+        return jsonify({"error": "Could not load suggestions."}), 500
+
+
+@app.route("/api/suggestions", methods=["POST"])
+def create_suggestion():
+    user, error = get_authenticated_user()
+    if error:
+        return jsonify({"error": error}), 401
+
+    try:
+        profile = get_user_profile(user.id)
+        if not profile:
+            return jsonify({"error": "Profile not found."}), 404
+
+        data = get_json()
+
+        title = str(data.get("title", "")).strip()
+        description = str(data.get("description", "")).strip()
+        is_anonymous = data.get("is_anonymous", False)
+
+        if not title or not description:
+            return jsonify({
+                "error": "Title and description are required."
+            }), 400
+
+        if len(title) > 150 or len(description) > 2000:
+            return jsonify({
+                "error": "Title or description is too long."
+            }), 400
+
+        if not isinstance(is_anonymous, bool):
+            return jsonify({
+                "error": "Invalid anonymous option."
+            }), 400
+
+        student_name = (
+            "Anonymous"
+            if is_anonymous
+            else (
+                profile.get("name")
+                or profile.get("full_name")
+                or profile.get("username")
+                or "Student"
+            )
+        )
+
+        suggestion = {
+            "student_id": str(user.id),
+            "student_name": student_name,
+            "title": title,
+            "description": description,
+            "is_anonymous": is_anonymous,
+            "status": "Pending"
+        }
+
+        # id and created_at are generated by Supabase defaults.
+        result = (
+            supabase_admin.table("student_suggestions")
+            .insert(suggestion)
+            .execute()
+        )
+
+        if not result.data:
+            return jsonify({
+                "error": "Suggestion could not be saved."
+            }), 500
+
+        return jsonify({
+            "success": True,
+            "message": "Suggestion submitted successfully.",
+            "suggestion": result.data[0]
+        }), 201
+
+    except Exception:
+        traceback.print_exc()
+        return jsonify({
+            "error": "Could not submit your suggestion."
+        }), 500
+
+
+@app.route("/api/suggestions/<int:suggestion_id>", methods=["PATCH"])
+def update_suggestion(suggestion_id):
+    user, error = get_authenticated_user()
+    if error:
+        return jsonify({"error": error}), 401
+
+    try:
+        profile = get_user_profile(user.id)
+
+        # Never trust a role sent by the browser.
+        if not profile or profile.get("role") != "admin":
+            return jsonify({"error": "Admin access required."}), 403
+
+        data = get_json()
+        status = str(data.get("status", "")).strip()
+
+        if not status or len(status) > 50:
+            return jsonify({"error": "A valid status is required."}), 400
+
+        result = (
+            supabase_admin.table("student_suggestions")
+            .update({"status": status})
+            .eq("id", suggestion_id)
+            .execute()
+        )
+
+        if not result.data:
+            return jsonify({"error": "Suggestion not found."}), 404
+
+        return jsonify({
+            "success": True,
+            "suggestion": result.data[0]
+        }), 200
+
+    except Exception:
+        traceback.print_exc()
+        return jsonify({
+            "error": "Could not update suggestion status."
+        }), 500
+
+
+@app.route("/api/suggestions/<int:suggestion_id>", methods=["DELETE"])
+def delete_suggestion(suggestion_id):
+    user, error = get_authenticated_user()
+    if error:
+        return jsonify({"error": error}), 401
+
+    try:
+        profile = get_user_profile(user.id)
+
+        if not profile or profile.get("role") != "admin":
+            return jsonify({"error": "Admin access required."}), 403
+
+        result = (
+            supabase_admin.table("student_suggestions")
+            .delete()
+            .eq("id", suggestion_id)
+            .execute()
+        )
+
+        if not result.data:
+            return jsonify({"error": "Suggestion not found."}), 404
+
+        return jsonify({
+            "success": True,
+            "message": "Suggestion deleted successfully."
+        }), 200
+
+    except Exception:
+        traceback.print_exc()
+        return jsonify({
+            "error": "Could not delete suggestion."
+        }), 500
+
+
+# ==========================================
 # GET TIMETABLE
 # ==========================================
 
@@ -1025,6 +1248,949 @@ def chat():
             "reply": "Sorry, SYNORA AI could not connect to Gemini."
         }), 500
 
+# ==============================
+# ACHIEVEMENTS API
+# ==============================
+
+@app.route("/api/achievements", methods=["GET"])
+def get_achievements():
+    user, error = get_authenticated_user()
+
+    if error:
+        return jsonify({"error": error}), 401
+
+    try:
+        profile = get_user_profile(user.id)
+
+        if not profile:
+            return jsonify({"error": "User profile not found"}), 404
+
+        query = supabase_admin.table("achievements").select("*")
+
+        if profile.get("role") != "admin":
+            student_name = (profile.get("full_name") or "").strip()
+            query = query.eq("student_name", student_name)
+
+        result = query.order("created_at", desc=True).execute()
+
+        return jsonify({
+            "achievements": result.data or []
+        }), 200
+
+    except Exception:
+        traceback.print_exc()
+        return jsonify({"error": "Could not load achievements."}), 500
+
+
+@app.route("/api/achievements", methods=["POST"])
+def add_achievement():
+    user, error = get_authenticated_user()
+
+    if error:
+        return jsonify({"error": error}), 401
+
+    try:
+        profile = get_user_profile(user.id)
+
+        if not profile or profile.get("role") != "admin":
+            return jsonify({"error": "Admin access required"}), 403
+
+        data = get_json()
+
+        student_name = str(data.get("student_name", "")).strip()
+        title = str(data.get("title", "")).strip()
+        category = str(data.get("category", "")).strip()
+        description = str(data.get("description", "")).strip()
+        achievement_date = data.get("achievement_date") or None
+
+        if not student_name or not title or not category:
+            return jsonify({
+                "error": "Student name, title and category are required"
+            }), 400
+
+        achievement = {
+            "student_name": student_name,
+            "title": title,
+            "category": category,
+            "description": description,
+            "achievement_date": achievement_date
+        }
+
+        result = (
+            supabase_admin.table("achievements")
+            .insert(achievement)
+            .execute()
+        )
+
+        return jsonify({
+            "message": "Achievement added successfully",
+            "achievement": result.data[0] if result.data else None
+        }), 201
+
+    except Exception:
+        traceback.print_exc()
+        return jsonify({"error": "Could not add achievement."}), 500
+
+
+@app.route("/api/achievements/<achievement_id>", methods=["DELETE"])
+def delete_achievement(achievement_id):
+    user, error = get_authenticated_user()
+
+    if error:
+        return jsonify({"error": error}), 401
+
+    try:
+        profile = get_user_profile(user.id)
+
+        if not profile or profile.get("role") != "admin":
+            return jsonify({"error": "Admin access required"}), 403
+
+        result = (
+            supabase_admin.table("achievements")
+            .delete()
+            .eq("id", achievement_id)
+            .execute()
+        )
+
+        if not result.data:
+            return jsonify({"error": "Achievement not found"}), 404
+
+        return jsonify({
+            "message": "Achievement deleted successfully"
+        }), 200
+
+    except Exception:
+        traceback.print_exc()
+        return jsonify({"error": "Could not delete achievement."}), 500
+
+# ==========================================
+# ANNOUNCEMENTS - SUPABASE API
+# ==========================================
+
+@app.route("/api/announcements", methods=["GET"])
+def get_announcements():
+
+    user, error = get_authenticated_user()
+    if error:
+        return jsonify({"error": error}), 401
+
+    try:
+        profile = get_user_profile(user.id)
+
+        if not profile:
+            return jsonify({"error": "Profile not found."}), 404
+
+        query = (
+            supabase_admin.table("announcements")
+            .select("*")
+            .order("created_at", desc=True)
+        )
+
+        # Students see only published announcements.
+        # Admins can see all announcements.
+        if profile.get("role") != "admin":
+            query = query.eq("is_published", True)
+
+        result = query.execute()
+
+        return jsonify({
+            "success": True,
+            "announcements": result.data or []
+        }), 200
+
+    except Exception:
+        traceback.print_exc()
+        return jsonify({
+            "error": "Could not load announcements."
+        }), 500
+
+
+@app.route("/api/announcements", methods=["POST"])
+def create_announcement():
+
+    user, error = get_authenticated_user()
+    if error:
+        return jsonify({"error": error}), 401
+
+    try:
+        profile = get_user_profile(user.id)
+
+        if not profile or profile.get("role") != "admin":
+            return jsonify({"error": "Admin access required."}), 403
+
+        data = get_json()
+
+        title = str(data.get("title", "")).strip()
+        content = str(
+            data.get("content", data.get("text", ""))
+        ).strip()
+
+        category = str(
+            data.get("category", data.get("club", ""))
+        ).strip()
+
+        author = (
+            profile.get("full_name")
+            or profile.get("name")
+            or profile.get("username")
+            or "Admin"
+        )
+
+        if not title or not content:
+            return jsonify({
+                "error": "Title and content are required."
+            }), 400
+
+        if len(title) > 150 or len(content) > 3000:
+            return jsonify({
+                "error": "Announcement is too long."
+            }), 400
+
+        announcement = {
+            "title": title,
+            "content": content,
+            "category": category,
+            "author": author,
+            "is_published": True
+        }
+
+        result = (
+            supabase_admin.table("announcements")
+            .insert(announcement)
+            .execute()
+        )
+
+        return jsonify({
+            "success": True,
+            "message": "Announcement published successfully.",
+            "announcement": result.data[0] if result.data else None
+        }), 201
+
+    except Exception:
+        traceback.print_exc()
+        return jsonify({
+            "error": "Could not publish announcement."
+        }), 500
+
+
+@app.route("/api/announcements/<announcement_id>", methods=["DELETE"])
+def delete_announcement(announcement_id):
+
+    user, error = get_authenticated_user()
+    if error:
+        return jsonify({"error": error}), 401
+
+    try:
+        profile = get_user_profile(user.id)
+
+        if not profile or profile.get("role") != "admin":
+            return jsonify({"error": "Admin access required."}), 403
+
+        result = (
+            supabase_admin.table("announcements")
+            .delete()
+            .eq("id", announcement_id)
+            .execute()
+        )
+
+        if not result.data:
+            return jsonify({
+                "error": "Announcement not found."
+            }), 404
+
+        return jsonify({
+            "success": True,
+            "message": "Announcement deleted successfully."
+        }), 200
+
+    except Exception:
+        traceback.print_exc()
+        return jsonify({
+            "error": "Could not delete announcement."
+        }), 500
+
+# ==========================================
+# CLUBS & EVENTS - SUPABASE API
+# ==========================================
+
+# Helper: verify admin
+def require_admin(user):
+    profile = get_user_profile(user.id)
+
+    if not profile or profile.get("role") != "admin":
+        return None
+
+    return profile
+
+
+# ==========================================
+# GET ALL CLUBS
+# ==========================================
+
+@app.route("/api/clubs", methods=["GET"])
+def get_clubs():
+    user, error = get_authenticated_user()
+
+    if error:
+        return jsonify({"error": error}), 401
+
+    try:
+        clubs_result = (
+            supabase_admin.table("clubs")
+            .select("*")
+            .eq("is_active", True)
+            .order("created_at", desc=False)
+            .execute()
+        )
+
+        membership_result = (
+            supabase_admin.table("club_memberships")
+            .select("club_id")
+            .execute()
+        )
+
+        counts = {}
+
+        for membership in membership_result.data or []:
+            club_id = str(membership["club_id"])
+            counts[club_id] = counts.get(club_id, 0) + 1
+
+        clubs = []
+
+        for club in clubs_result.data or []:
+            club["member_count"] = counts.get(str(club["id"]), 0)
+            clubs.append(club)
+
+        return jsonify({
+            "success": True,
+            "clubs": clubs
+        }), 200
+
+    except Exception:
+        traceback.print_exc()
+        return jsonify({"error": "Could not load clubs."}), 500
+
+
+# ==========================================
+# ADD CLUB - ADMIN ONLY
+# ==========================================
+
+@app.route("/api/clubs", methods=["POST"])
+def create_club():
+    user, error = get_authenticated_user()
+
+    if error:
+        return jsonify({"error": error}), 401
+
+    try:
+        profile = require_admin(user)
+
+        if not profile:
+            return jsonify({"error": "Admin access required."}), 403
+
+        data = get_json()
+
+        club_name = str(data.get("club_name", "")).strip()
+        description = str(data.get("description", "")).strip()
+        category = str(data.get("category", "")).strip()
+        coordinator = str(data.get("coordinator", "")).strip()
+
+        if not club_name or not description:
+            return jsonify({
+                "error": "Club name and description are required."
+            }), 400
+
+        if len(club_name) > 100 or len(description) > 500:
+            return jsonify({"error": "Club details are too long."}), 400
+
+        club = {
+            "club_name": club_name,
+            "description": description,
+            "category": category or None,
+            "coordinator": coordinator or None,
+            "is_active": True
+        }
+
+        result = (
+            supabase_admin.table("clubs")
+            .insert(club)
+            .execute()
+        )
+
+        return jsonify({
+            "success": True,
+            "message": "Club created successfully.",
+            "club": result.data[0] if result.data else None
+        }), 201
+
+    except Exception:
+        traceback.print_exc()
+        return jsonify({"error": "Could not create club. Check whether the club name already exists."}), 500
+
+
+# ==========================================
+# EDIT CLUB - ADMIN ONLY
+# ==========================================
+
+@app.route("/api/clubs/<club_id>", methods=["PATCH"])
+def update_club(club_id):
+    user, error = get_authenticated_user()
+
+    if error:
+        return jsonify({"error": error}), 401
+
+    try:
+        profile = require_admin(user)
+
+        if not profile:
+            return jsonify({"error": "Admin access required."}), 403
+
+        data = get_json()
+        updates = {}
+
+        allowed_fields = [
+            "club_name",
+            "description",
+            "category",
+            "coordinator"
+        ]
+
+        for field in allowed_fields:
+            if field in data:
+                value = data[field]
+                updates[field] = (
+                    str(value).strip() if value is not None else None
+                )
+
+        if not updates:
+            return jsonify({"error": "No valid fields provided."}), 400
+
+        if updates.get("club_name") == "" or updates.get("description") == "":
+            return jsonify({"error": "Club name and description cannot be empty."}), 400
+
+        result = (
+            supabase_admin.table("clubs")
+            .update(updates)
+            .eq("id", club_id)
+            .execute()
+        )
+
+        if not result.data:
+            return jsonify({"error": "Club not found."}), 404
+
+        return jsonify({
+            "success": True,
+            "message": "Club updated successfully.",
+            "club": result.data[0]
+        }), 200
+
+    except Exception:
+        traceback.print_exc()
+        return jsonify({"error": "Could not update club."}), 500
+
+
+# ==========================================
+# DELETE CLUB - ADMIN ONLY
+# ==========================================
+
+@app.route("/api/clubs/<club_id>", methods=["DELETE"])
+def delete_club(club_id):
+    user, error = get_authenticated_user()
+
+    if error:
+        return jsonify({"error": error}), 401
+
+    try:
+        profile = require_admin(user)
+
+        if not profile:
+            return jsonify({"error": "Admin access required."}), 403
+
+        # Remove memberships first to avoid foreign-key conflicts.
+        supabase_admin.table("club_memberships").delete().eq(
+            "club_id", club_id
+        ).execute()
+
+        result = (
+            supabase_admin.table("clubs")
+            .delete()
+            .eq("id", club_id)
+            .execute()
+        )
+
+        if not result.data:
+            return jsonify({"error": "Club not found."}), 404
+
+        return jsonify({
+            "success": True,
+            "message": "Club and its memberships deleted successfully."
+        }), 200
+
+    except Exception:
+        traceback.print_exc()
+        return jsonify({"error": "Could not delete club."}), 500
+
+
+# ==========================================
+# JOIN CLUB - STUDENT ONLY
+# ==========================================
+
+@app.route("/api/clubs/<club_id>/join", methods=["POST"])
+def join_club(club_id):
+    user, error = get_authenticated_user()
+
+    if error:
+        return jsonify({"error": error}), 401
+
+    try:
+        profile = get_user_profile(user.id)
+
+        if not profile:
+            return jsonify({"error": "Profile not found."}), 404
+
+        if profile.get("role") != "student":
+            return jsonify({"error": "Only students can join clubs."}), 403
+
+        club_result = (
+            supabase_admin.table("clubs")
+            .select("id")
+            .eq("id", club_id)
+            .eq("is_active", True)
+            .limit(1)
+            .execute()
+        )
+
+        if not club_result.data:
+            return jsonify({"error": "Active club not found."}), 404
+
+        existing = (
+            supabase_admin.table("club_memberships")
+            .select("id")
+            .eq("club_id", club_id)
+            .eq("student_id", str(user.id))
+            .limit(1)
+            .execute()
+        )
+
+        if existing.data:
+            return jsonify({"error": "You have already joined this club."}), 409
+
+        result = (
+            supabase_admin.table("club_memberships")
+            .insert({
+                "club_id": club_id,
+                "student_id": str(user.id)
+            })
+            .execute()
+        )
+
+        return jsonify({
+            "success": True,
+            "message": "You joined the club successfully.",
+            "membership": result.data[0] if result.data else None
+        }), 201
+
+    except Exception:
+        traceback.print_exc()
+        return jsonify({"error": "Could not join this club."}), 500
+
+
+# ==========================================
+# LEAVE CLUB - STUDENT ONLY
+# ==========================================
+
+@app.route("/api/clubs/<club_id>/leave", methods=["DELETE"])
+def leave_club(club_id):
+    user, error = get_authenticated_user()
+
+    if error:
+        return jsonify({"error": error}), 401
+
+    try:
+        profile = get_user_profile(user.id)
+
+        if not profile or profile.get("role") != "student":
+            return jsonify({"error": "Student access required."}), 403
+
+        result = (
+            supabase_admin.table("club_memberships")
+            .delete()
+            .eq("club_id", club_id)
+            .eq("student_id", str(user.id))
+            .execute()
+        )
+
+        if not result.data:
+            return jsonify({"error": "Club membership not found."}), 404
+
+        return jsonify({
+            "success": True,
+            "message": "You left the club successfully."
+        }), 200
+
+    except Exception:
+        traceback.print_exc()
+        return jsonify({"error": "Could not leave this club."}), 500
+
+
+# ==========================================
+# VIEW CLUB MEMBERS - ADMIN ONLY
+# ==========================================
+
+@app.route("/api/clubs/<club_id>/members", methods=["GET"])
+def get_club_members(club_id):
+    user, error = get_authenticated_user()
+
+    if error:
+        return jsonify({"error": error}), 401
+
+    try:
+        profile = require_admin(user)
+
+        if not profile:
+            return jsonify({"error": "Admin access required."}), 403
+
+        memberships = (
+            supabase_admin.table("club_memberships")
+            .select("student_id, joined_at")
+            .eq("club_id", club_id)
+            .execute()
+        )
+
+        members = []
+
+        for membership in memberships.data or []:
+            student = get_user_profile(membership["student_id"])
+
+            if student:
+                members.append({
+                    "id": student.get("id"),
+                    "username": student.get("username"),
+                    "student_name": student.get("full_name"),
+                    "class_name": student.get("class_name"),
+                    "section": student.get("section"),
+                    "house": student.get("house"),
+                    "joined_at": membership.get("joined_at")
+                })
+
+        return jsonify({
+            "success": True,
+            "members": members
+        }), 200
+
+    except Exception:
+        traceback.print_exc()
+        return jsonify({"error": "Could not load club members."}), 500
+
+
+# ==========================================
+# GET EVENTS
+# ==========================================
+
+@app.route("/api/events", methods=["GET"])
+def get_events():
+    user, error = get_authenticated_user()
+
+    if error:
+        return jsonify({"error": error}), 401
+
+    try:
+        result = (
+            supabase_admin.table("events")
+            .select("*")
+            .order("event_date", desc=False)
+            .execute()
+        )
+
+        return jsonify({
+            "success": True,
+            "events": result.data or []
+        }), 200
+
+    except Exception:
+        traceback.print_exc()
+        return jsonify({"error": "Could not load events."}), 500
+
+
+# ==========================================
+# ADD EVENT - ADMIN ONLY
+# ==========================================
+
+@app.route("/api/events", methods=["POST"])
+def create_event():
+    user, error = get_authenticated_user()
+
+    if error:
+        return jsonify({"error": error}), 401
+
+    try:
+        profile = require_admin(user)
+
+        if not profile:
+            return jsonify({"error": "Admin access required."}), 403
+
+        data = get_json()
+
+        title = str(data.get("title", "")).strip()
+        description = str(data.get("description", "")).strip()
+        event_date = str(data.get("event_date", "")).strip()
+        location = str(data.get("location", "")).strip()
+        category = str(data.get("category", "")).strip()
+
+        if not title or not event_date:
+            return jsonify({
+                "error": "Event title and date are required."
+            }), 400
+
+        if len(title) > 150 or len(description) > 1000:
+            return jsonify({"error": "Event details are too long."}), 400
+
+        event = {
+            "title": title,
+            "description": description or None,
+            "event_date": event_date,
+            "location": location or None,
+            "category": category or None,
+            "registration_open": True
+        }
+
+        result = (
+            supabase_admin.table("events")
+            .insert(event)
+            .execute()
+        )
+
+        return jsonify({
+            "success": True,
+            "message": "Event created successfully.",
+            "event": result.data[0] if result.data else None
+        }), 201
+
+    except Exception:
+        traceback.print_exc()
+        return jsonify({"error": "Could not create event. Check the event date and details."}), 500
+
+
+# ==========================================
+# DELETE EVENT - ADMIN ONLY
+# ==========================================
+
+@app.route("/api/events/<event_id>", methods=["DELETE"])
+def delete_event(event_id):
+    user, error = get_authenticated_user()
+
+    if error:
+        return jsonify({"error": error}), 401
+
+    try:
+        profile = require_admin(user)
+
+        if not profile:
+            return jsonify({"error": "Admin access required."}), 403
+
+        # Remove registrations first to avoid foreign-key conflicts.
+        supabase_admin.table("event_registrations").delete().eq(
+            "event_id", event_id
+        ).execute()
+
+        result = (
+            supabase_admin.table("events")
+            .delete()
+            .eq("id", event_id)
+            .execute()
+        )
+
+        if not result.data:
+            return jsonify({"error": "Event not found."}), 404
+
+        return jsonify({
+            "success": True,
+            "message": "Event and its registrations deleted successfully."
+        }), 200
+
+    except Exception:
+        traceback.print_exc()
+        return jsonify({"error": "Could not delete event."}), 500
+
+
+# ==========================================
+# REGISTER FOR EVENT - STUDENT ONLY
+# ==========================================
+
+@app.route("/api/events/<event_id>/register", methods=["POST"])
+def register_for_event(event_id):
+    user, error = get_authenticated_user()
+
+    if error:
+        return jsonify({"error": error}), 401
+
+    try:
+        profile = get_user_profile(user.id)
+
+        if not profile:
+            return jsonify({"error": "Profile not found."}), 404
+
+        if profile.get("role") != "student":
+            return jsonify({"error": "Only students can register for events."}), 403
+
+        event_result = (
+            supabase_admin.table("events")
+            .select("*")
+            .eq("id", event_id)
+            .limit(1)
+            .execute()
+        )
+
+        if not event_result.data:
+            return jsonify({"error": "Event not found."}), 404
+
+        event = event_result.data[0]
+
+        if event.get("registration_open") is False:
+            return jsonify({"error": "Event registration is closed."}), 400
+
+        username = profile.get("username")
+        student_name = profile.get("full_name") or username
+
+        existing = (
+            supabase_admin.table("event_registrations")
+            .select("id")
+            .eq("event_id", event_id)
+            .eq("username", username)
+            .limit(1)
+            .execute()
+        )
+
+        if existing.data:
+            return jsonify({"error": "You have already registered for this event."}), 409
+
+        registration = {
+            "event_id": event_id,
+            "username": username,
+            "student_name": student_name,
+            "class_name": profile.get("class_name"),
+            "section": profile.get("section"),
+            "registration_status": "registered"
+        }
+
+        result = (
+            supabase_admin.table("event_registrations")
+            .insert(registration)
+            .execute()
+        )
+
+        return jsonify({
+            "success": True,
+            "message": "Event registration successful.",
+            "registration": result.data[0] if result.data else None
+        }), 201
+
+    except Exception:
+        traceback.print_exc()
+        return jsonify({"error": "Could not register for this event."}), 500
+
+
+# ==========================================
+# VIEW EVENT REGISTRATIONS - ADMIN ONLY
+# ==========================================
+
+@app.route("/api/events/registrations", methods=["GET"])
+def get_event_registrations():
+    user, error = get_authenticated_user()
+
+    if error:
+        return jsonify({"error": error}), 401
+
+    try:
+        profile = require_admin(user)
+
+        if not profile:
+            return jsonify({"error": "Admin access required."}), 403
+
+        result = (
+            supabase_admin.table("event_registrations")
+            .select("*")
+            .order("created_at", desc=True)
+            .execute()
+        )
+
+        return jsonify({
+            "success": True,
+            "registrations": result.data or []
+        }), 200
+
+    except Exception:
+        traceback.print_exc()
+        return jsonify({"error": "Could not load event registrations."}), 500
+        
+# ==========================================
+# GET MY CLUB MEMBERSHIPS - STUDENT
+# ==========================================
+
+@app.route("/api/clubs/my-memberships", methods=["GET"])
+def get_my_club_memberships():
+    user, error = get_authenticated_user()
+
+    if error:
+        return jsonify({"error": error}), 401
+
+    try:
+        profile = get_user_profile(user.id)
+
+        if not profile or profile.get("role") != "student":
+            return jsonify({"error": "Student access required."}), 403
+
+        result = (
+            supabase_admin.table("club_memberships")
+            .select("club_id, joined_at")
+            .eq("student_id", str(user.id))
+            .execute()
+        )
+
+        return jsonify({
+            "success": True,
+            "memberships": result.data or []
+        }), 200
+
+    except Exception:
+        traceback.print_exc()
+        return jsonify({"error": "Could not load your club memberships."}), 500
+
+
+# ==========================================
+# GET MY EVENT REGISTRATIONS - STUDENT
+# ==========================================
+
+@app.route("/api/events/my-registrations", methods=["GET"])
+def get_my_event_registrations():
+    user, error = get_authenticated_user()
+
+    if error:
+        return jsonify({"error": error}), 401
+
+    try:
+        profile = get_user_profile(user.id)
+
+        if not profile or profile.get("role") != "student":
+            return jsonify({"error": "Student access required."}), 403
+
+        result = (
+            supabase_admin.table("event_registrations")
+            .select("*")
+            .eq("username", profile.get("username"))
+            .order("created_at", desc=True)
+            .execute()
+        )
+
+        return jsonify({
+            "success": True,
+            "registrations": result.data or []
+        }), 200
+
+    except Exception:
+        traceback.print_exc()
+        return jsonify({"error": "Could not load your event registrations."}), 500
+
 
 # ==========================================
 # START SERVER
@@ -1039,3 +2205,4 @@ if __name__ == "__main__":
         port=int(os.environ.get("PORT", 5000)),
         debug=False
     )
+
