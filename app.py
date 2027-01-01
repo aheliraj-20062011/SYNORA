@@ -23,7 +23,7 @@ app = Flask(__name__)
 CORS(
     app,
     resources={
-        r"/api/*": {
+      r"/api/.*": {
             "origins": [
                 "http://127.0.0.1:5500",
                 "http://localhost:5500",
@@ -1117,6 +1117,102 @@ def delete_suggestion(suggestion_id):
             "error": "Could not delete suggestion."
         }), 500
 
+
+# ==========================================
+# ADMIN: GET ALL REGISTERED ACCOUNTS
+# ==========================================
+
+@app.route("/api/admin/accounts", methods=["GET"])
+def get_registered_accounts():
+
+    user, error = get_authenticated_user()
+
+    if error:
+        return jsonify({"error": error}), 401
+
+    try:
+        profile = require_admin(user)
+
+        if not profile:
+            return jsonify({"error": "Admin access required."}), 403
+
+        result = (
+            supabase_admin.table("profiles")
+            .select(
+                "id, username, full_name, role, admission_number, "
+                "class_name, section, roll_number, house"
+            )
+            .order("username", desc=False)
+            .execute()
+        )
+
+        accounts = [
+            format_profile(item)
+            for item in (result.data or [])
+        ]
+
+        return jsonify({
+            "success": True,
+            "accounts": accounts
+        }), 200
+
+    except Exception:
+        traceback.print_exc()
+        return jsonify({
+            "error": "Could not load registered accounts."
+        }), 500
+        # ==========================================
+# ADMIN: UPDATE STUDENT HOUSE
+# ==========================================
+
+@app.route("/api/admin/accounts/<user_id>/house", methods=["PUT"])
+def update_student_house(user_id):
+
+    user, error = get_authenticated_user()
+
+    if error:
+        return jsonify({"error": error}), 401
+
+    try:
+        profile = require_admin(user)
+
+        if not profile:
+            return jsonify({"error": "Admin access required."}), 403
+
+        data = request.get_json() or {}
+        house = data.get("house", "").strip()
+
+        allowed_houses = [
+            "Saket",
+            "Nalanda",
+            "Vikramshila",
+            "Takshashila"
+        ]
+
+        if house not in allowed_houses:
+            return jsonify({"error": "Invalid house selected."}), 400
+
+        result = (
+            supabase_admin.table("profiles")
+            .update({"house": house})
+            .eq("id", user_id)
+            .eq("role", "student")
+            .execute()
+        )
+
+        if not result.data:
+            return jsonify({"error": "Student account not found."}), 404
+
+        return jsonify({
+            "success": True,
+            "message": "Student house updated successfully."
+        }), 200
+
+    except Exception:
+        traceback.print_exc()
+        return jsonify({
+            "error": "Could not update student house."
+        }), 500
 
 # ==========================================
 # GET TIMETABLE

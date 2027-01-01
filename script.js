@@ -1286,6 +1286,9 @@ function openApp() {
 
   renderAll();
   showPage("dashboard");
+  if (currentUser.role === "admin") {
+  loadRegisteredAccounts();
+}
 }
 
 // LOGOUT
@@ -2695,7 +2698,46 @@ function renderDashboardUpcomingEvents() {
     </article>
   `).join("") || "<p>No upcoming events available.</p>";
 }
+// LOAD REGISTERED ACCOUNTS FROM SUPABASE
 
+async function loadRegisteredAccounts() {
+
+  if (currentUser?.role !== "admin") return;
+
+  const accountList = $("accountList");
+
+  if (accountList) {
+    accountList.innerHTML = "<p>Loading registered accounts...</p>";
+  }
+
+  try {
+
+    const result = await synoraAPI("/api/admin/accounts");
+
+    accounts = (result.accounts || []).map(account => ({
+      ...account,
+      id: account.id,
+      studentClass: account.class_name || "",
+      rollNumber: account.roll_number || "",
+      studentId: account.admissionNumber || ""
+    }));
+
+    renderAccounts();
+    renderDashboard();
+
+    console.log("Registered accounts loaded:", accounts);
+
+  } catch (error) {
+
+    console.error("Accounts loading error:", error);
+
+    if (accountList) {
+      accountList.innerHTML =
+        `<p>${escapeHTML(error.message)}</p>`;
+    }
+
+  }
+}
 // ADMIN ACCOUNTS
 
 
@@ -2824,10 +2866,9 @@ function renderAccounts() {
 
       if (currentUser?.role !== "admin") return;
 
-      const target = accounts.find(a =>
-        a.id === Number(button.dataset.toggleRole)
-      );
-
+    const target = accounts.find(a =>
+  a.id === button.dataset.toggleRole
+);
       if (!target || target.username === currentUser.username) return;
 
       const nextRole =
@@ -2860,9 +2901,9 @@ function renderAccounts() {
 
       if (currentUser?.role !== "admin") return;
 
-      const target = accounts.find(a =>
-        a.id === Number(button.dataset.deleteAccount)
-      );
+     const target = accounts.find(a =>
+  a.id === button.dataset.deleteAccount
+);
 
       if (!target || target.username === currentUser.username) return;
 
@@ -2887,39 +2928,58 @@ function renderAccounts() {
 
   // ASSIGN HOUSE TO EXISTING STUDENTS
 
-  $("accountList").querySelectorAll("[data-save-house]").forEach(button => {
+$("accountList").querySelectorAll("[data-save-house]").forEach(button => {
 
-    button.addEventListener("click", () => {
+  button.addEventListener("click", async () => {
 
-      if (currentUser?.role !== "admin") return;
+    if (currentUser?.role !== "admin") return;
 
-      const target = accounts.find(a =>
-        a.id === Number(button.dataset.saveHouse)
+    const target = accounts.find(a =>
+      a.id === button.dataset.saveHouse
+    );
+
+    const select = button.closest(".record")
+      ?.querySelector("[data-house-select]");
+
+    if (!target || !select || !select.value) {
+      alert("Please select a house first.");
+      return;
+    }
+
+    const selectedHouse = select.value;
+
+    button.disabled = true;
+    button.textContent = "Saving...";
+
+    try {
+
+      await synoraAPI(
+        `/api/admin/accounts/${target.id}/house`,
+        "PUT",
+        { house: selectedHouse }
       );
 
-      const select = button.closest(".record")
-        ?.querySelector("[data-house-select]");
-
-      if (!target || !select || !select.value) {
-        alert("Please select a house first.");
-        return;
-      }
-
-      target.house = select.value;
-
-      saveData(STORAGE.accounts, accounts);
+      target.house = selectedHouse;
 
       alert("Student house updated successfully!");
 
-      renderAll();
+      renderAccounts();
+      renderDashboard();
 
-    });
+    } catch (error) {
+
+      alert(error.message);
+
+      button.disabled = false;
+      button.textContent = "Save House";
+
+    }
 
   });
 
-}
+});
 
-
+} // End of renderAccounts()
 // INTERACTIVE RESOURCE & CLUB MODAL
 
 
