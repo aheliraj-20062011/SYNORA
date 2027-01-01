@@ -3684,6 +3684,117 @@ $("adminBackToClubs")?.addEventListener("click", () => {
   $("adminClubMembersSection").classList.add("hidden");
 });
 
+
+// ==========================================
+// STUDENT ATTENDANCE - DASHBOARD
+// ==========================================
+
+async function loadStudentAttendance() {
+  if (currentUser?.role !== "student") return;
+
+  const message = $("studentAttendanceMessage");
+  const chart = $("studentAttendanceChart");
+  const history = $("studentAttendanceHistory");
+
+  if (!chart || !history) return;
+
+  try {
+    if (message) message.textContent = "Loading attendance...";
+
+    const [summaryResult, historyResult] = await Promise.all([
+      synoraAPI("/api/attendance/summary"),
+      synoraAPI("/api/attendance/my")
+    ]);
+
+    const summary = summaryResult.summary || {};
+    const monthly = summaryResult.monthly || [];
+    const records = historyResult.attendance || [];
+
+    $("myAttendancePresent").textContent = summary.present ?? 0;
+    $("myAttendanceAbsent").textContent = summary.absent ?? 0;
+    $("myAttendanceTotal").textContent = summary.total ?? 0;
+
+    const percentage = Number(summary.percentage || 0);
+
+    $("myAttendancePercentage").textContent = `${percentage}%`;
+    $("attendanceProgressLabel").textContent = `${percentage}%`;
+    $("attendanceProgressFill").style.width =
+      `${Math.min(100, Math.max(0, percentage))}%`;
+
+    // MONTHLY CHART
+    if (!monthly.length) {
+      chart.innerHTML = "<p>No attendance records available yet.</p>";
+    } else {
+      chart.innerHTML = monthly.map(item => {
+        const present = Number(item.present || 0);
+        const absent = Number(item.absent || 0);
+        const total = present + absent;
+        const max = Math.max(total, 1);
+
+        return `
+          <div style="margin:18px 0;">
+            <strong>${escapeHTML(item.month)}</strong>
+
+            <div style="display:flex;gap:12px;margin-top:8px;">
+              <div style="flex:1;">
+                <small>Present: ${present}</small>
+                <div style="height:12px;background:#e5e7eb;border-radius:20px;overflow:hidden;">
+                  <div style="height:100%;width:${present / max * 100}%;background:#16a34a;border-radius:20px;"></div>
+                </div>
+              </div>
+
+              <div style="flex:1;">
+                <small>Absent: ${absent}</small>
+                <div style="height:12px;background:#e5e7eb;border-radius:20px;overflow:hidden;">
+                  <div style="height:100%;width:${absent / max * 100}%;background:#ef4444;border-radius:20px;"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    // RECENT ATTENDANCE HISTORY
+    if (!records.length) {
+      history.innerHTML = "<p>No attendance history available yet.</p>";
+    } else {
+      history.innerHTML = [...records]
+        .sort((a, b) =>
+          String(b.attendance_date).localeCompare(String(a.attendance_date))
+        )
+        .slice(0, 10)
+        .map(record => {
+          const date = record.attendance_date
+            ? new Date(record.attendance_date + "T00:00:00")
+                .toLocaleDateString("en-IN")
+            : "Date unavailable";
+
+          const present = record.status === "present";
+
+          return `
+            <article class="record">
+              <strong>${escapeHTML(date)}</strong>
+              <span style="float:right;color:${present ? "#16a34a" : "#dc2626"};">
+                ${present ? "Present ✓" : "Absent"}
+              </span>
+            </article>
+          `;
+        }).join("");
+    }
+
+    if (message) message.textContent = "";
+
+  } catch (error) {
+    console.error("Student attendance error:", error);
+
+    if (message) {
+      message.textContent =
+        error.message || "Could not load attendance.";
+    }
+  }
+}
+
 // RENDER ALL
 
 function renderAll() {
@@ -3706,6 +3817,13 @@ function renderAll() {
   renderMyEventRegistrations();
   renderAdminEventRegistrations();
   renderStudentDigitalID();
+  if (currentUser?.role === "admin") {
+  loadAdminAttendanceStudents();
+}
+
+if (currentUser?.role === "student") {
+  loadStudentAttendance();
+}
     if (currentUser?.role === "admin") {
     loadAdminAttendanceStudents();
   }

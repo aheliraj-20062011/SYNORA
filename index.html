@@ -425,6 +425,76 @@
           </article>
 
         </div>
+
+<!-- STUDENT ATTENDANCE OVERVIEW -->
+<div class="content-card student-only hidden" id="studentAttendanceCard">
+
+  <div class="card-header">
+    <div>
+      <span class="eyebrow">MY ACADEMIC PROGRESS</span>
+      <h2>My Attendance 📅</h2>
+      <p>Your attendance record and monthly progress.</p>
+    </div>
+    <span class="module-tag">Live Records</span>
+  </div>
+
+  <div class="stats-grid attendance-summary-grid">
+
+    <article class="stat-card stat-emerald">
+      <div class="stat-icon">✅</div>
+      <p>Present Days</p>
+      <h2 id="myAttendancePresent">0</h2>
+    </article>
+
+    <article class="stat-card stat-indigo">
+      <div class="stat-icon">📘</div>
+      <p>Absent Days</p>
+      <h2 id="myAttendanceAbsent">0</h2>
+    </article>
+
+    <article class="stat-card stat-sky">
+      <div class="stat-icon">📅</div>
+      <p>Total Recorded Days</p>
+      <h2 id="myAttendanceTotal">0</h2>
+    </article>
+
+    <article class="stat-card stat-amber">
+      <div class="stat-icon">⭐</div>
+      <p>Attendance</p>
+      <h2 id="myAttendancePercentage">0%</h2>
+    </article>
+
+  </div>
+
+  <div class="attendance-progress-wrapper">
+    <div class="card-header">
+      <h3>Overall Attendance</h3>
+      <strong id="attendanceProgressLabel">0%</strong>
+    </div>
+    <div class="attendance-progress-track">
+      <div id="attendanceProgressFill" class="attendance-progress-fill"></div>
+    </div>
+  </div>
+
+  <div class="attendance-chart-wrapper">
+    <h3>Monthly Attendance</h3>
+    <p class="analytics-subtitle">Present vs Absent days</p>
+    <div id="studentAttendanceChart">
+      <p>Loading attendance chart...</p>
+    </div>
+  </div>
+
+  <div class="attendance-history-wrapper">
+    <h3>Recent Attendance History</h3>
+    <div id="studentAttendanceHistory">
+      <p>Loading attendance history...</p>
+    </div>
+  </div>
+
+  <p id="studentAttendanceMessage" class="message" role="status"></p>
+
+</div>
+
         <!-- SYNORA ANALYTICS -->
 <section class="analytics-section">
   <div class="section-heading">
