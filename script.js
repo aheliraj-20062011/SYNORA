@@ -16,6 +16,311 @@ const STORAGE = {
   clubs: "synora_clubs",
   timetable: "synora_timetable"
 };
+// ==========================================
+// SYNORA CLUBS & EVENTS API
+// ==========================================
+
+async function synoraAPI(endpoint, method = "GET", body = null) {
+    const token = localStorage.getItem("synora_access_token");
+
+    const options = {
+        method,
+        headers: {
+            "Content-Type": "application/json",
+            "Authorization": `Bearer ${token}`
+        }
+    };
+
+    if (body !== null) {
+        options.body = JSON.stringify(body);
+    }
+
+    const response = await fetch(
+        `${API_BASE_URL}${endpoint}`,
+        options
+    );
+
+    const result = await response.json();
+
+    if (!response.ok) {
+        throw new Error(result.error || "Something went wrong.");
+    }
+
+    return result;
+}
+
+// ==========================================
+// SYNORA ATTENDANCE SYSTEM - ADMIN
+// ==========================================
+
+let attendanceStudents = [];
+
+function getLocalDateString() {
+    const now = new Date();
+    const year = now.getFullYear();
+    const month = String(now.getMonth() + 1).padStart(2, "0");
+    const day = String(now.getDate()).padStart(2, "0");
+
+    return `${year}-${month}-${day}`;
+}
+
+
+// LOAD STUDENTS AND EXISTING ATTENDANCE
+
+async function loadAdminAttendanceStudents() {
+    if (currentUser?.role !== "admin") return;
+
+    const className = $("attendanceClass")?.value || "9";
+    const section = $("attendanceSection")?.value || "E";
+    const dateInput = $("attendanceDate");
+
+    if (!dateInput) return;
+
+    if (!dateInput.value) {
+        dateInput.value = getLocalDateString();
+    }
+
+    const date = dateInput.value;
+    const container = $("adminAttendanceList");
+    const message = $("adminAttendanceMessage");
+
+    if (!container) return;
+
+    container.innerHTML = "<p>Loading students...</p>";
+    if (message) message.textContent = "";
+
+    try {
+        const result = await synoraAPI(
+            `/api/attendance/students?class_name=${encodeURIComponent(className)}&section=${encodeURIComponent(section)}&date=${encodeURIComponent(date)}`
+        );
+
+        attendanceStudents = result.students || [];
+
+        renderAdminAttendanceList();
+
+    } catch (error) {
+        console.error("Attendance loading error:", error);
+        container.innerHTML = `<p>${escapeHTML(error.message)}</p>`;
+        updateAttendanceCounts();
+    }
+}
+
+
+// RENDER STUDENT LIST
+
+function renderAdminAttendanceList() {
+    const container = $("adminAttendanceList");
+
+    if (!container) return;
+
+    if (attendanceStudents.length === 0) {
+        container.innerHTML = `
+            <p>No registered students found in this class and section.</p>
+        `;
+
+        updateAttendanceCounts();
+        return;
+    }
+
+    container.innerHTML = attendanceStudents.map((student, index) => `
+        <article class="record attendance-student-row"
+                 data-student-id="${escapeHTML(student.id)}">
+
+            <div>
+                <strong>${index + 1}. ${escapeHTML(student.student_name || "Student")}</strong>
+
+                <p>
+                    Roll No: ${escapeHTML(student.roll_number || "N/A")}
+                    |
+                    House: ${escapeHTML(student.house || "Not assigned")}
+                </p>
+            </div>
+
+            <select
+                class="attendance-status-select"
+                data-student-id="${escapeHTML(student.id)}"
+                aria-label="Attendance status for ${escapeHTML(student.student_name || "student")}">
+
+                <option value="" ${!student.status ? "selected" : ""}>
+                    Select Status
+                </option>
+
+                <option value="present" ${student.status === "present" ? "selected" : ""}>
+                    Present
+                </option>
+
+                <option value="absent" ${student.status === "absent" ? "selected" : ""}>
+                    Absent
+                </option>
+
+            </select>
+
+        </article>
+    `).join("");
+
+    updateAttendanceCounts();
+}
+
+
+// UPDATE ATTENDANCE COUNTS
+
+function updateAttendanceCounts() {
+    const selects = document.querySelectorAll(
+        ".attendance-status-select"
+    );
+
+    let present = 0;
+    let absent = 0;
+
+    selects.forEach(select => {
+        if (select.value === "present") present++;
+        if (select.value === "absent") absent++;
+    });
+
+    if ($("attendanceTotalStudents")) {
+        $("attendanceTotalStudents").textContent =
+            attendanceStudents.length;
+    }
+
+    if ($("attendancePresentCount")) {
+        $("attendancePresentCount").textContent = present;
+    }
+
+    if ($("attendanceAbsentCount")) {
+        $("attendanceAbsentCount").textContent = absent;
+    }
+}
+
+
+// UPDATE COUNTS WHEN STATUS CHANGES
+
+$("adminAttendanceList")?.addEventListener("change", event => {
+    if (event.target.matches(".attendance-status-select")) {
+        updateAttendanceCounts();
+    }
+});
+
+
+// MARK ALL PRESENT
+
+$("markAllPresentBtn")?.addEventListener("click", () => {
+    document.querySelectorAll(".attendance-status-select")
+        .forEach(select => {
+            select.value = "present";
+        });
+
+    updateAttendanceCounts();
+});
+
+
+// CLEAR ALL
+
+$("clearAttendanceBtn")?.addEventListener("click", () => {
+    document.querySelectorAll(".attendance-status-select")
+        .forEach(select => {
+            select.value = "";
+        });
+
+    updateAttendanceCounts();
+});
+
+
+// SAVE ATTENDANCE TO SUPABASE
+
+$("saveAttendanceBtn")?.addEventListener("click", async () => {
+    if (currentUser?.role !== "admin") return;
+
+    const className = $("attendanceClass")?.value || "9";
+    const section = $("attendanceSection")?.value || "E";
+    const date = $("attendanceDate")?.value;
+    const message = $("adminAttendanceMessage");
+    const saveButton = $("saveAttendanceBtn");
+
+    if (!date) {
+        if (message) message.textContent = "Please select an attendance date.";
+        return;
+    }
+
+    const selects = document.querySelectorAll(
+        ".attendance-status-select"
+    );
+
+    if (selects.length === 0) {
+        if (message) message.textContent = "No students available to mark.";
+        return;
+    }
+
+    const attendance = [];
+
+    for (const select of selects) {
+        if (!select.value) {
+            if (message) {
+                message.textContent = "Please select Present or Absent for every student.";
+            }
+
+            select.focus();
+            return;
+        }
+
+        attendance.push({
+            student_id: select.dataset.studentId,
+            status: select.value
+        });
+    }
+
+    saveButton.disabled = true;
+    if (message) message.textContent = "Saving attendance...";
+
+    try {
+        const result = await synoraAPI(
+            "/api/attendance/mark",
+            "POST",
+            {
+                attendance_date: date,
+                class_name: className,
+                section: section,
+                attendance: attendance
+            }
+        );
+
+        if (message) {
+            message.textContent =
+                `${result.message} (${result.saved_count} records saved)`;
+        }
+
+        await loadAdminAttendanceStudents();
+
+        if (message) {
+            message.textContent =
+                `${result.message} (${result.saved_count} records saved)`;
+        }
+
+    } catch (error) {
+        console.error("Attendance save error:", error);
+
+        if (message) {
+            message.textContent = error.message;
+        }
+
+    } finally {
+        saveButton.disabled = false;
+    }
+});
+
+
+// RELOAD WHEN CLASS, SECTION OR DATE CHANGES
+
+$("attendanceClass")?.addEventListener("change", loadAdminAttendanceStudents);
+$("attendanceSection")?.addEventListener("change", loadAdminAttendanceStudents);
+$("attendanceDate")?.addEventListener("change", loadAdminAttendanceStudents);
+
+
+// INITIAL DATE
+
+if ($("attendanceDate") && !$("attendanceDate").value) {
+    $("attendanceDate").value = getLocalDateString();
+}
+
 // SYNORA SCHOOL HOUSES
 
 const SYNORA_HOUSES = [
@@ -74,16 +379,7 @@ let suggestions = readData(STORAGE.suggestions);
 let achievements = readData(STORAGE.achievements);
 let timetable = {};
 // EVENT REGISTRATIONS
-let eventRegistrations = JSON.parse(
-  localStorage.getItem("synoraEventRegistrations") || "[]"
-);
-
-function saveEventRegistrations() {
-  localStorage.setItem(
-    "synoraEventRegistrations",
-    JSON.stringify(eventRegistrations)
-  );
-}
+let eventRegistrations = [];
 
 // STUDENT EVENT REGISTRATION
 function registerForEvent(eventId) {
@@ -466,72 +762,226 @@ $("timetableForm")?.addEventListener("submit", async event => {
   }
 });
 
-// Club memberships are stored per username, never in one shared array.
-let clubMemberships = readData(STORAGE.clubs, {});
-if (Array.isArray(clubMemberships)) clubMemberships = {}; // ignore legacy shared list
-function getJoinedClubs(username = currentUser?.username) {
-  return username ? (Array.isArray(clubMemberships[username]) ? clubMemberships[username] : []) : [];
+
+// ==========================================
+// CLUBS & MEMBERSHIPS - SUPABASE
+// ==========================================
+
+let clubs = [];
+let clubMemberships = new Set();
+let clubActionInProgress = new Set();
+
+function getClubId(club) {
+  return String(club.id || club.club_id || "");
 }
-function setJoinedClubs(clubs, username = currentUser?.username) {
-  if (!username) return;
-  clubMemberships[username] = [...new Set(clubs)];
-  saveData(STORAGE.clubs, clubMemberships);
+
+function getClubName(club) {
+  return club.name || club.club_name || club.title || "Unnamed Club";
 }
-function getClubMembers(club) {
-  return accounts.filter(account => account.role === "student" && getJoinedClubs(account.username).includes(club));
-}
+
 function getClubNames() {
-  return [...document.querySelectorAll("#clubs .module-card h3")].map(el => el.textContent.trim());
+  return clubs.map(getClubName);
 }
-function renderClubCounts() {
-  document.querySelectorAll("#clubs .module-card").forEach(card => {
-    const name = card.querySelector("h3")?.textContent.trim();
-    if (!name) return;
-    let count = card.querySelector(".club-member-count");
-    if (!count) {
-      count = document.createElement("p");
-      count.className = "club-member-count";
-      card.appendChild(count);
+
+function getJoinedClubs() {
+  return [...clubMemberships];
+}
+
+function getClubMemberCount(club) {
+  return Number(club.member_count || 0);
+}
+
+function getClubIcon(name) {
+  const value = name.toLowerCase();
+
+  if (value.includes("technology")) return "💻";
+  if (value.includes("creative")) return "🎨";
+  if (value.includes("environment")) return "🌱";
+  if (value.includes("science")) return "🔬";
+  if (value.includes("chess")) return "♟️";
+
+  return "🏫";
+}
+
+function getClubAccent(index) {
+  return ["accent-blue", "accent-pink", "accent-emerald", "accent-yellow"][index % 4];
+}
+
+
+// LOAD CLUBS FROM SUPABASE
+
+async function loadClubs() {
+  try {
+    const result = await synoraAPI("/api/clubs");
+
+    clubs = result.clubs || [];
+
+    // Load current student's memberships separately.
+    try {
+      const membershipResult = await synoraAPI(
+        "/api/clubs/my-memberships"
+      );
+
+      clubMemberships = new Set(
+        (membershipResult.memberships || []).map(item =>
+          String(item.club_id)
+        )
+      );
+
+    } catch (membershipError) {
+      console.error("Club memberships loading error:", membershipError);
+      clubMemberships = new Set();
     }
-    count.textContent = `${getClubMembers(name).length} member${getClubMembers(name).length === 1 ? "" : "s"}`;
-  });
+
+    renderClubs();
+    populateClubSelectors();
+    renderAdminClubManagement();
+
+  } catch (error) {
+    console.error("Clubs loading error:", error);
+
+    const clubList = $("clubList");
+
+    if (clubList) {
+      clubList.innerHTML =
+        `<p>Could not load clubs: ${escapeHTML(error.message)}</p>`;
+    }
+  }
 }
+
+
+// RENDER CLUB CARDS
+
+function renderClubs() {
+  const container = $("clubList");
+  if (!container) return;
+
+  container.innerHTML = clubs.map((club, index) => {
+    const id = getClubId(club);
+    const name = getClubName(club);
+    const description =
+      club.description || club.details || "Explore activities and opportunities.";
+
+    const joined = clubMemberships.has(id);
+    const memberCount = getClubMemberCount(club);
+
+    return `
+      <article class="module-card ${getClubAccent(index)}">
+        <div class="module-icon">${getClubIcon(name)}</div>
+
+        <h3>${escapeHTML(name)}</h3>
+
+        <p>${escapeHTML(description)}</p>
+
+        <span class="module-tag">
+          ${memberCount} ${memberCount === 1 ? "member" : "members"}
+        </span>
+
+        ${
+          currentUser?.role === "student"
+            ? `
+              <div class="record-actions">
+                <button
+                  type="button"
+                  class="${joined ? "btn-danger" : "btn-primary"}"
+                  data-club-action="${joined ? "leave" : "join"}"
+                  data-club-id="${escapeHTML(id)}"
+                  ${clubActionInProgress.has(id) ? "disabled" : ""}
+                >
+                  ${joined ? "Leave Club" : "Join Club"}
+                </button>
+              </div>
+            `
+            : ""
+        }
+      </article>
+    `;
+  }).join("") || "<p>No clubs are available right now.</p>";
+}
+
+
+// JOIN / LEAVE CLUB
+
+async function handleClubAction(button) {
+  if (!currentUser || currentUser.role !== "student") return;
+
+  const clubId = button.dataset.clubId;
+  const action = button.dataset.clubAction;
+
+  if (!clubId || clubActionInProgress.has(clubId)) return;
+
+  clubActionInProgress.add(clubId);
+  button.disabled = true;
+
+  try {
+    if (action === "join") {
+      await synoraAPI(
+        `/api/clubs/${encodeURIComponent(clubId)}/join`,
+        "POST"
+      );
+    } else if (action === "leave") {
+      await synoraAPI(
+        `/api/clubs/${encodeURIComponent(clubId)}/leave`,
+        "DELETE"
+      );
+    }
+
+    await loadClubs();
+
+    showMessage(
+      "eventMessage",
+      action === "join"
+        ? "You joined the club successfully!"
+        : "You left the club successfully.",
+      true
+    );
+
+  } catch (error) {
+    console.error("Club membership error:", error);
+    alert(error.message || "Could not update club membership.");
+  } finally {
+    clubActionInProgress.delete(clubId);
+    renderClubs();
+  }
+}
+
+
+// CLUB BUTTON EVENTS
+
+$("clubList")?.addEventListener("click", event => {
+  const button = event.target.closest("[data-club-action]");
+
+  if (!button) return;
+
+  handleClubAction(button);
+});
+
+
+// UPDATE ANNOUNCEMENT / EVENT CLUB SELECTORS
+
 function populateClubSelectors() {
   ["announcementClub", "eventClub"].forEach(id => {
     const select = $(id);
     if (!select) return;
+
     const previous = select.value;
-    select.innerHTML = '<option value="">All students (no specific club)</option>' +
-      getClubNames().map(name => `<option value="${escapeHTML(name)}">${escapeHTML(name)}</option>`).join("");
-    if ([...select.options].some(option => option.value === previous)) select.value = previous;
+
+    select.innerHTML =
+      '<option value="">All students (no specific club)</option>' +
+      clubs.map(club => {
+        const name = getClubName(club);
+
+        return `
+          <option value="${escapeHTML(name)}">
+            ${escapeHTML(name)}
+          </option>
+        `;
+      }).join("");
+
+    if ([...select.options].some(option => option.value === previous)) {
+      select.value = previous;
+    }
   });
-}
-
-let currentUser = null;
-const messageTimers = {};
-
-function showMessage(id, text, isSuccess = false, autoClearMs = 4000) {
-  const el = $(id);
-  if (!el) return;
-  clearTimeout(messageTimers[id]);
-  el.textContent = text;
-  el.classList.toggle("success", isSuccess);
-  if (text && autoClearMs > 0) {
-    messageTimers[id] = setTimeout(() => {
-      el.textContent = "";
-      el.classList.remove("success");
-    }, autoClearMs);
-  }
-}
-
-function formatDate(dateStr) {
-  if (!dateStr) return "Not specified";
-  const parsed = new Date(`${dateStr}T00:00:00`);
-  return Number.isNaN(parsed.getTime()) ? dateStr : parsed.toLocaleDateString();
-}
-
-function pluralize(count, singular, plural = `${singular}s`) {
-  return `${count} ${count === 1 ? singular : plural}`;
 }
 
 // THEME
@@ -788,10 +1238,15 @@ $("loginForm").addEventListener("submit", async event => {
 
     $("loginMessage").textContent = "Login successful!";
 
-   openApp();
+  openApp();
 
 loadComplaints();
 loadLostReports();
+loadSuggestions();
+loadAchievements();
+await loadAnnouncements();
+await loadClubs();
+await loadEvents();
 
   } catch (error) {
     console.error("Supabase login error:", error);
@@ -857,7 +1312,27 @@ $("logoutBtn").addEventListener("click", () => {
 
   showAuthTab("login");
 });
+// MESSAGE DISPLAY
 
+const messageTimers = {};
+
+function showMessage(id, text, isSuccess = false, autoClearMs = 4000) {
+  const el = $(id);
+
+  if (!el) return;
+
+  clearTimeout(messageTimers[id]);
+
+  el.textContent = text;
+  el.classList.toggle("success", isSuccess);
+
+  if (text && autoClearMs > 0) {
+    messageTimers[id] = setTimeout(() => {
+      el.textContent = "";
+      el.classList.remove("success");
+    }, autoClearMs);
+  }
+}
 // PAGE NAVIGATION
 
 function showPage(page) {
@@ -1160,59 +1635,123 @@ function renderComplaints() {
     });
 }
 
-// STUDENT SUGGESTIONS
 
-$("suggestionForm").addEventListener("submit", event => {
+// ==========================================
+// STUDENT SUGGESTIONS - SUPABASE API
+// ==========================================
+
+// LOAD SUGGESTIONS FROM DATABASE
+async function loadSuggestions() {
+  try {
+    const token = localStorage.getItem("synora_access_token");
+
+    const response = await fetch(`${API_BASE_URL}/api/suggestions`, {
+      headers: {
+        "Authorization": `Bearer ${token}`
+      }
+    });
+
+    const result = await response.json();
+
+    if (!response.ok) {
+      throw new Error(result.error || "Could not load suggestions.");
+    }
+
+    suggestions = (result.suggestions || result.items || []).map(item => ({
+      id: item.id,
+      title: item.title,
+      description: item.description,
+      isAnonymous: item.is_anonymous,
+      user: item.student_name || "Anonymous",
+      status: item.status,
+      date: item.created_at
+        ? new Date(item.created_at).toLocaleDateString()
+        : "Recently"
+    }));
+
+    renderSuggestions();
+
+  } catch (error) {
+    console.error("Suggestions loading error:", error);
+    showMessage("suggestionMessage", error.message);
+  }
+}
+
+
+// SUBMIT SUGGESTION
+$("suggestionForm").addEventListener("submit", async event => {
   event.preventDefault();
 
   if (!currentUser || currentUser.role !== "student") return;
 
   const title = $("suggestionTitle").value.trim();
-  const category = $("suggestionCategory").value;
   const description = $("suggestionDescription").value.trim();
   const anonymous = $("suggestionAnonymous")?.checked || false;
 
-  if (!title || !category || !description) {
+  if (!title || !description) {
     showMessage("suggestionMessage", "Please fill in all fields.");
     return;
   }
 
-  const newSuggestion = {
-    id: Date.now(),
-    title,
-    category,
-    description,
+  const button = $("suggestionForm").querySelector('[type="submit"]');
+  button.disabled = true;
 
-    // Anonymous suggestions do not store student identity.
-    isAnonymous: anonymous,
-    user: anonymous ? null : currentUser.name,
-    username: anonymous ? null : currentUser.username,
+  showMessage("suggestionMessage", "Submitting your suggestion...");
 
-    status: "New",
-    date: new Date().toLocaleDateString()
-  };
+  try {
+    const token = localStorage.getItem("synora_access_token");
 
-  suggestions.unshift(newSuggestion);
-  saveData(STORAGE.suggestions, suggestions);
+    const response = await fetch(`${API_BASE_URL}/api/suggestions`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": `Bearer ${token}`
+      },
+      body: JSON.stringify({
+        title,
+        description,
+        is_anonymous: anonymous
+      })
+    });
 
-  $("suggestionForm").reset();
+    const result = await response.json();
 
-  showMessage(
-    "suggestionMessage",
-    "Your suggestion has been submitted successfully!",
-    true
-  );
+    if (!response.ok) {
+      throw new Error(result.error || "Suggestion submission failed.");
+    }
 
-  renderSuggestions();
+    $("suggestionForm").reset();
+
+    await loadSuggestions();
+
+    showMessage(
+      "suggestionMessage",
+      "Your suggestion has been submitted successfully!",
+      true
+    );
+
+  } catch (error) {
+    console.error("Suggestion submission error:", error);
+    showMessage("suggestionMessage", error.message);
+
+  } finally {
+    button.disabled = false;
+  }
 });
 
+
+// RENDER SUGGESTIONS
 function renderSuggestions() {
   const adminList = $("adminSuggestionList");
   const studentList = $("suggestionList");
 
   if (currentUser?.role === "admin") {
     const total = suggestions.length;
-    const newCount = suggestions.filter(s => s.status === "New").length;
+
+    const newCount = suggestions.filter(
+      s => s.status === "Pending"
+    ).length;
+
     const implementedCount = suggestions.filter(
       s => s.status === "Implemented"
     ).length;
@@ -1235,8 +1774,6 @@ function renderSuggestions() {
           <h3>${escapeHTML(item.title)}</h3>
 
           <p>${escapeHTML(item.description)}</p>
-
-          <p>Category: ${escapeHTML(item.category)}</p>
 
           <p>
             Submitted by:
@@ -1275,52 +1812,98 @@ function renderSuggestions() {
     }
   }
 
-  // Students can see their own named suggestions.
-  // Anonymous suggestions cannot be linked back to a student.
   if (studentList && currentUser?.role === "student") {
-    const mySuggestions = suggestions.filter(
-      item => !item.isAnonymous &&
-      item.username === currentUser.username
-    );
-
-    studentList.innerHTML = mySuggestions.map(item => `
+    studentList.innerHTML = suggestions.map(item => `
       <article class="record">
         <h3>${escapeHTML(item.title)}</h3>
+
         <p>${escapeHTML(item.description)}</p>
-        <p>Category: ${escapeHTML(item.category)}</p>
-        <span class="status">${escapeHTML(item.status)}</span>
+
+        <span class="status">
+          ${escapeHTML(item.status)}
+        </span>
       </article>
-    `).join("") || "<p>Your named suggestions will appear here.</p>";
+    `).join("") || "<p>You have not submitted any suggestions yet.</p>";
   }
 
+  // ADMIN STATUS UPDATE
   if (adminList && currentUser?.role === "admin") {
+
     adminList.querySelectorAll("[data-suggestion-status]").forEach(button => {
-      button.addEventListener("click", () => {
+      button.addEventListener("click", async () => {
         if (currentUser?.role !== "admin") return;
 
-        const item = suggestions.find(s =>
-          s.id === Number(button.dataset.suggestionId)
-        );
+        button.disabled = true;
 
-        if (!item) return;
+        try {
+          const token = localStorage.getItem("synora_access_token");
 
-        item.status = button.dataset.suggestionStatus;
-        saveData(STORAGE.suggestions, suggestions);
-        renderSuggestions();
+          const response = await fetch(
+            `${API_BASE_URL}/api/suggestions/${button.dataset.suggestionId}`,
+            {
+              method: "PATCH",
+              headers: {
+                "Content-Type": "application/json",
+                "Authorization": `Bearer ${token}`
+              },
+              body: JSON.stringify({
+                status: button.dataset.suggestionStatus
+              })
+            }
+          );
+
+          const result = await response.json();
+
+          if (!response.ok) {
+            throw new Error(result.error || "Status update failed.");
+          }
+
+          await loadSuggestions();
+
+        } catch (error) {
+          alert(error.message);
+          button.disabled = false;
+        }
       });
     });
 
+
+    // ADMIN DELETE SUGGESTION
     adminList.querySelectorAll("[data-delete-suggestion]").forEach(button => {
-      button.addEventListener("click", () => {
+      button.addEventListener("click", async () => {
         if (currentUser?.role !== "admin") return;
-        if (!confirm("Are you sure you want to delete this suggestion?")) return;
 
-        suggestions = suggestions.filter(s =>
-          s.id !== Number(button.dataset.deleteSuggestion)
-        );
+        if (!confirm("Are you sure you want to delete this suggestion?")) {
+          return;
+        }
 
-        saveData(STORAGE.suggestions, suggestions);
-        renderSuggestions();
+        button.disabled = true;
+
+        try {
+          const token = localStorage.getItem("synora_access_token");
+
+          const response = await fetch(
+            `${API_BASE_URL}/api/suggestions/${button.dataset.deleteSuggestion}`,
+            {
+              method: "DELETE",
+              headers: {
+                "Authorization": `Bearer ${token}`
+              }
+            }
+          );
+
+          const result = await response.json();
+
+          if (!response.ok) {
+            throw new Error(result.error || "Could not delete suggestion.");
+          }
+
+          await loadSuggestions();
+
+        } catch (error) {
+          alert(error.message);
+          button.disabled = false;
+        }
       });
     });
   }
@@ -1600,82 +2183,270 @@ if ($("resetLostFilters")) {
 }
     
 
-// ANNOUNCEMENTS
 
-$("announcementForm").addEventListener("submit", event => {
+// ==========================================
+// ANNOUNCEMENTS - SUPABASE INTEGRATION
+// ==========================================
+
+announcements = [];
+
+// LOAD ANNOUNCEMENTS
+async function loadAnnouncements() {
+  const token = localStorage.getItem("synora_access_token");
+
+  if (!token) {
+    console.error("Announcement loading failed: Access token not found.");
+    return;
+  }
+
+  try {
+    const response = await fetch(`${API_BASE_URL}/api/announcements`, {
+      method: "GET",
+      headers: {
+        "Authorization": `Bearer ${token}`
+      }
+    });
+
+    const result = await response.json();
+
+    if (!response.ok) {
+      throw new Error(result.error || "Could not load announcements.");
+    }
+
+    announcements = (result.announcements || []).map(item => ({
+      id: item.id,
+      title: item.title || "",
+      text: item.content || "",
+      club: item.category || "",
+      date: item.created_at
+        ? new Date(item.created_at).toLocaleDateString()
+        : "",
+      author: item.author || ""
+    }));
+
+    renderAnnouncements();
+
+  } catch (error) {
+    console.error("Load announcements error:", error);
+    showMessage(
+      "announcementMessage",
+      error.message || "Could not load announcements.",
+      false
+    );
+  }
+}
+
+
+// PUBLISH ANNOUNCEMENT
+$("announcementForm").addEventListener("submit", async event => {
   event.preventDefault();
 
   if (currentUser?.role !== "admin") return;
 
-  announcements.unshift({
-    id: Date.now(),
-    title: $("announcementTitle").value.trim(),
-    text: $("announcementText").value.trim(),
-    club: $("announcementClub")?.value || "",
-    date: new Date().toLocaleDateString()
-  });
+  const title = $("announcementTitle").value.trim();
+  const content = $("announcementText").value.trim();
+  const category = $("announcementClub")?.value || "";
 
-  saveData(STORAGE.announcements, announcements);
-  $("announcementForm").reset();
-  showMessage("announcementMessage", "Announcement published!", true);
-  renderAll();
+  if (!title || !content) {
+    showMessage(
+      "announcementMessage",
+      "Please enter announcement title and content.",
+      false
+    );
+    return;
+  }
+
+  const token = localStorage.getItem("synora_access_token");
+
+  if (!token) {
+    showMessage("announcementMessage", "Please login again.", false);
+    return;
+  }
+
+  try {
+    const response = await fetch(`${API_BASE_URL}/api/announcements`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": `Bearer ${token}`
+      },
+      body: JSON.stringify({
+        title,
+        content,
+        category
+      })
+    });
+
+    const result = await response.json();
+
+    if (!response.ok) {
+      throw new Error(result.error || "Could not publish announcement.");
+    }
+
+    $("announcementForm").reset();
+
+    await loadAnnouncements();
+
+    showMessage(
+      "announcementMessage",
+      "Announcement published successfully!",
+      true
+    );
+
+  } catch (error) {
+    console.error("Publish announcement error:", error);
+
+    showMessage(
+      "announcementMessage",
+      error.message || "Could not publish announcement.",
+      false
+    );
+  }
 });
 
+
+// RENDER ANNOUNCEMENTS
 function renderAnnouncements() {
   $("announcementList").innerHTML =
     announcements.map(item => `
       <article class="record">
         <h3>${escapeHTML(item.title)}</h3>
         <p>${escapeHTML(item.text)}</p>
-        <small>${escapeHTML(item.date)}</small>\n        ${item.club ? `<p class="club-tag">Club: ${escapeHTML(item.club)}</p>` : ""}
+        <small>${escapeHTML(item.date)}</small>
+
+        ${item.author
+          ? `<small> | By: ${escapeHTML(item.author)}</small>`
+          : ""
+        }
+
+        ${item.club
+          ? `<p class="club-tag">Category: ${escapeHTML(item.club)}</p>`
+          : ""
+        }
+
         ${
           currentUser?.role === "admin"
             ? `<div class="record-actions">
-                 <button class="btn-danger" data-delete-announcement="${item.id}">Delete</button>
+                 <button class="btn-danger"
+                   data-delete-announcement="${escapeHTML(item.id)}">
+                   Delete
+                 </button>
                </div>`
             : ""
         }
       </article>
     `).join("") || "<p>No announcements yet.</p>";
 
-  $("announcementList").querySelectorAll("[data-delete-announcement]").forEach(button => {
-    button.addEventListener("click", () => {
-      if (currentUser?.role !== "admin") return;
-      if (!confirm("Delete this announcement?")) return;
-      announcements = announcements.filter(a => a.id !== Number(button.dataset.deleteAnnouncement));
-      saveData(STORAGE.announcements, announcements);
-      renderAll();
-    });
-  });
 
+  // DELETE ANNOUNCEMENT
+  $("announcementList")
+    .querySelectorAll("[data-delete-announcement]")
+    .forEach(button => {
+
+      button.addEventListener("click", async () => {
+        if (currentUser?.role !== "admin") return;
+
+        if (!confirm("Delete this announcement?")) return;
+
+        const token = localStorage.getItem("synora_access_token");
+        const id = button.dataset.deleteAnnouncement;
+
+        try {
+          const response = await fetch(
+            `${API_BASE_URL}/api/announcements/${encodeURIComponent(id)}`,
+            {
+              method: "DELETE",
+              headers: {
+                "Authorization": `Bearer ${token}`
+              }
+            }
+          );
+
+          const result = await response.json();
+
+          if (!response.ok) {
+            throw new Error(result.error || "Could not delete announcement.");
+          }
+
+          await loadAnnouncements();
+
+        } catch (error) {
+          console.error("Delete announcement error:", error);
+          alert(error.message || "Could not delete announcement.");
+        }
+      });
+    });
+
+
+  // DASHBOARD ANNOUNCEMENTS
   $("dashboardAnnouncements").innerHTML =
     announcements.slice(0, 3).map(item => `
       <article class="record">
         <h3>${escapeHTML(item.title)}</h3>
         <p>${escapeHTML(item.text)}</p>
+        <small>${escapeHTML(item.date)}</small>
       </article>
     `).join("") || "<p>No announcements yet.</p>";
 }
 
+
+
 // EVENTS
 
-// Open the browser's interactive date calendar from the calendar button.
-$("openEventCalendar").addEventListener("click", () => {
+// Open event date calendar
+$("openEventCalendar")?.addEventListener("click", () => {
   const dateInput = $("eventDate");
+  if (!dateInput) return;
+
   if (typeof dateInput.showPicker === "function") {
     try {
       dateInput.showPicker();
       return;
-    } catch (error) {
-      // Fall back for browsers that do not allow showPicker().
-    }
+    } catch (error) {}
   }
+
   dateInput.focus();
   dateInput.click();
 });
 
-$("eventForm").addEventListener("submit", event => {
+
+// LOAD EVENTS FROM SUPABASE
+async function loadEvents() {
+  try {
+    const result = await synoraAPI("/api/events");
+
+    events = result.events || [];
+
+    if (currentUser?.role === "admin") {
+      const registrationResult = await synoraAPI(
+        "/api/events/registrations"
+      );
+      eventRegistrations = registrationResult.registrations || [];
+    } else if (currentUser?.role === "student") {
+      const registrationResult = await synoraAPI(
+        "/api/events/my-registrations"
+      );
+      eventRegistrations = registrationResult.registrations || [];
+    } else {
+      eventRegistrations = [];
+    }
+
+    renderEvents();
+    renderMyEventRegistrations();
+    renderAdminEventRegistrations();
+    renderDashboardUpcomingEvents();
+
+  } catch (error) {
+    console.error("Events loading error:", error);
+    showMessage("eventMessage", error.message || "Could not load events.");
+  }
+}
+
+
+// ADD EVENT
+$("eventForm")?.addEventListener("submit", async event => {
   event.preventDefault();
+
   if (currentUser?.role !== "admin") return;
 
   const title = $("eventTitle").value.trim();
@@ -1683,81 +2454,247 @@ $("eventForm").addEventListener("submit", event => {
   const description = $("eventDescription").value.trim();
 
   if (!title || !date || !description) {
-    showMessage("eventMessage", "Please enter the event name, date, and description.");
+    showMessage(
+      "eventMessage",
+      "Please enter the event name, date, and description."
+    );
     return;
   }
 
-  events.push({ id: Date.now(), title, date, description, club: $("eventClub")?.value || "" });
-  saveData(STORAGE.events, events);
-  $("eventForm").reset();
-  showMessage("eventMessage", "School event added!", true);
-  renderAll();
+  try {
+    await synoraAPI("/api/events", "POST", {
+      title,
+      description,
+      event_date: date
+    });
+
+    $("eventForm").reset();
+
+    showMessage("eventMessage", "School event added successfully!", true);
+
+    await loadEvents();
+
+  } catch (error) {
+    console.error("Add event error:", error);
+    showMessage("eventMessage", error.message || "Could not add event.");
+  }
 });
 
 
+// RENDER EVENTS
 function renderEvents() {
-  $("eventList").innerHTML = events.map(item => {
+  const container = $("eventList");
+  if (!container) return;
+
+  container.innerHTML = events.map(item => {
     const alreadyRegistered = eventRegistrations.some(registration =>
-      registration.eventId === item.id &&
+      String(registration.event_id) === String(item.id) &&
       registration.username === currentUser?.username
     );
 
+    const eventDate = item.event_date || item.date || "";
+
     return `
       <article class="record">
-        <h3>${escapeHTML(item.title)}</h3>
-        <p>${escapeHTML(item.description)}</p>
-        ${item.club ? `<p class="club-tag">Club: ${escapeHTML(item.club)}</p>` : ""}
-        <span class="status">${escapeHTML(formatDate(item.date))}</span>
+        <h3>${escapeHTML(item.title || "")}</h3>
+        <p>${escapeHTML(item.description || "")}</p>
+        ${item.location ? `<p>Location: ${escapeHTML(item.location)}</p>` : ""}
+        <span class="status">${escapeHTML(eventDate ? new Date(eventDate + "T00:00:00").toLocaleDateString("en-IN") : "Date not available")}</span>
 
         ${
           currentUser?.role === "student"
-            ? `<div class="record-actions">
-                 <button
-                   class="btn-primary"
-                   data-register-event="${item.id}"
-                   ${alreadyRegistered ? "disabled" : ""}
-                 >
-                   ${alreadyRegistered ? "Already Registered ✓" : "Register Now"}
-                 </button>
-               </div>`
+            ? `
+              <div class="record-actions">
+                <button
+                  class="btn-primary"
+                  data-register-event="${escapeHTML(String(item.id))}"
+                  ${alreadyRegistered ? "disabled" : ""}
+                >
+                  ${alreadyRegistered ? "Already Registered ✓" : "Register Now"}
+                </button>
+              </div>
+            `
             : ""
         }
 
         ${
           currentUser?.role === "admin"
-            ? `<div class="record-actions">
-                 <button class="btn-danger" data-delete-event="${item.id}">
-                   Delete Event
-                 </button>
-               </div>`
+            ? `
+              <div class="record-actions">
+                <button
+                  class="btn-danger"
+                  data-delete-event="${escapeHTML(String(item.id))}"
+                >
+                  Delete Event
+                </button>
+              </div>
+            `
             : ""
         }
       </article>
     `;
   }).join("") || "<p>No upcoming events yet.</p>";
 
-  $("eventList").querySelectorAll("[data-register-event]").forEach(button => {
-    button.addEventListener("click", () => {
-      registerForEvent(Number(button.dataset.registerEvent));
+  container.querySelectorAll("[data-register-event]").forEach(button => {
+    button.addEventListener("click", async () => {
+      await registerForEvent(button.dataset.registerEvent);
     });
   });
 
-  $("eventList").querySelectorAll("[data-delete-event]").forEach(button => {
-    button.addEventListener("click", () => {
+  container.querySelectorAll("[data-delete-event]").forEach(button => {
+    button.addEventListener("click", async () => {
       if (currentUser?.role !== "admin") return;
-      if (!confirm("Delete this event?")) return;
+      if (!confirm("Are you sure you want to delete this event?")) return;
 
-      events = events.filter(
-        ev => ev.id !== Number(button.dataset.deleteEvent)
-      );
+      try {
+        await synoraAPI(
+          `/api/events/${encodeURIComponent(button.dataset.deleteEvent)}`,
+          "DELETE"
+        );
 
-      saveData(STORAGE.events, events);
-      renderAll();
+        showMessage("eventMessage", "Event deleted successfully!", true);
+        await loadEvents();
+
+      } catch (error) {
+        console.error("Delete event error:", error);
+        showMessage("eventMessage", error.message || "Could not delete event.");
+      }
     });
   });
 }
 
 
+// STUDENT EVENT REGISTRATION
+async function registerForEvent(eventId) {
+  if (!currentUser || currentUser.role !== "student") {
+    alert("Only students can register for events.");
+    return;
+  }
+
+  try {
+    const result = await synoraAPI(
+      `/api/events/${encodeURIComponent(eventId)}/register`,
+      "POST",
+      {}
+    );
+
+    alert(result.message || "Successfully registered!");
+    await loadEvents();
+
+  } catch (error) {
+    console.error("Event registration error:", error);
+    alert(error.message || "Could not register for this event.");
+  }
+}
+
+
+// MY EVENT REGISTRATIONS
+function renderMyEventRegistrations() {
+  const container = $("myEventRegistrations");
+  if (!container) return;
+
+  if (!currentUser || currentUser.role !== "student") {
+    container.innerHTML = "<p>Login as a student to view your registrations.</p>";
+    return;
+  }
+
+  if (eventRegistrations.length === 0) {
+    container.innerHTML = "<p>You have not registered for any events yet.</p>";
+    return;
+  }
+
+  container.innerHTML = eventRegistrations.map(registration => {
+    const selectedEvent = events.find(item =>
+      String(item.id) === String(registration.event_id)
+    );
+
+    const eventTitle =
+      selectedEvent?.title || registration.event_title || "School Event";
+
+    const registeredAt = registration.created_at
+      ? new Date(registration.created_at).toLocaleString()
+      : "Not available";
+
+    return `
+      <div class="registration-item">
+        <h3>${escapeHTML(eventTitle)}</h3>
+        <p>Registered by: ${escapeHTML(registration.student_name || currentUser.name || "")}</p>
+        <p>Registration date: ${escapeHTML(registeredAt)}</p>
+        <span class="registration-status">Registered ✓</span>
+      </div>
+    `;
+  }).join("");
+}
+
+
+// ADMIN REGISTRATION RECORDS
+function renderAdminEventRegistrations() {
+  const container = $("adminEventRegistrations");
+  if (!container) return;
+
+  if (!currentUser || currentUser.role !== "admin") {
+    container.innerHTML = "<p>Administrator access required.</p>";
+    return;
+  }
+
+  if (eventRegistrations.length === 0) {
+    container.innerHTML = "<p>No event registrations yet.</p>";
+    return;
+  }
+
+  container.innerHTML = eventRegistrations.map(registration => {
+    const selectedEvent = events.find(item =>
+      String(item.id) === String(registration.event_id)
+    );
+
+    const eventTitle =
+      selectedEvent?.title || registration.event_title || "School Event";
+
+    const registeredAt = registration.created_at
+      ? new Date(registration.created_at).toLocaleString()
+      : "Not available";
+
+    return `
+      <div class="registration-item">
+        <h3>${escapeHTML(eventTitle)}</h3>
+        <p>Student: ${escapeHTML(registration.student_name || "")}</p>
+        <p>Username: ${escapeHTML(registration.username || "")}</p>
+        <p>Class: ${escapeHTML(registration.class_name || "")} ${escapeHTML(registration.section || "")}</p>
+        <p>Registered: ${escapeHTML(registeredAt)}</p>
+        <span class="registration-status">
+          ${escapeHTML(registration.registration_status || "Registered")}
+        </span>
+      </div>
+    `;
+  }).join("");
+}
+
+
+// DASHBOARD UPCOMING EVENTS
+function renderDashboardUpcomingEvents() {
+  const container = $("dashboardUpcomingEvents");
+  if (!container) return;
+
+  const today = new Date().toISOString().slice(0, 10);
+
+  const upcoming = events
+    .filter(item => (item.event_date || item.date || "") >= today)
+    .sort((a, b) =>
+      (a.event_date || a.date || "").localeCompare(
+        b.event_date || b.date || ""
+      )
+    );
+
+  container.innerHTML = upcoming.slice(0, 3).map(item => `
+    <article class="record">
+      <h3>${escapeHTML(item.title || "")}</h3>
+      <p>${escapeHTML(item.description || "")}</p>
+      <span class="status">
+        ${escapeHTML((item.event_date || item.date) ? new Date((item.event_date || item.date) + "T00:00:00").toLocaleDateString("en-IN") : "Date not available")}
+      </span>
+    </article>
+  `).join("") || "<p>No upcoming events available.</p>";
+}
 
 // ADMIN ACCOUNTS
 
@@ -2639,6 +3576,114 @@ if ($("printStudentIdBtn")) {
     window.print();
   });
 }
+
+ // ADMIN CLUB MANAGEMENT
+
+function renderAdminClubManagement() {
+  if (currentUser?.role !== "admin") return;
+
+  const list = $("adminClubList");
+  if (!list) return;
+
+  $("adminTotalClubs").textContent = clubs.length;
+
+  const totalMembers = clubs.reduce(
+    (sum, club) => sum + Number(club.member_count || 0),
+    0
+  );
+
+  $("adminTotalClubMembers").textContent = totalMembers;
+
+  list.innerHTML = clubs.map(club => `
+    <article class="record">
+      <h3>${escapeHTML(getClubName(club))}</h3>
+
+      <p>
+        ${escapeHTML(club.description || "")}
+      </p>
+
+      <p><strong>Members:</strong>
+        ${Number(club.member_count || 0)}
+      </p>
+
+      <button
+        type="button"
+        data-admin-view-members="${escapeHTML(getClubId(club))}"
+      >
+        View Members
+      </button>
+    </article>
+  `).join("") || "<p>No clubs available.</p>";
+}
+
+
+async function viewAdminClubMembers(clubId) {
+  if (currentUser?.role !== "admin") return;
+
+  const club = clubs.find(
+    item => String(getClubId(item)) === String(clubId)
+  );
+
+  if (!club) return;
+
+  const section = $("adminClubMembersSection");
+  const list = $("adminClubMembersList");
+
+  $("adminSelectedClubName").textContent =
+    `${getClubName(club)} – Members`;
+
+  section.classList.remove("hidden");
+  list.innerHTML = "<p>Loading members...</p>";
+
+  try {
+    const result = await synoraAPI(
+      `/api/clubs/${encodeURIComponent(clubId)}/members`
+    );
+
+    const members = result.members || [];
+
+    list.innerHTML = members.map(member => `
+      <article class="record">
+        <h3>${escapeHTML(member.student_name || member.username || "Student")}</h3>
+
+        <p><strong>Username:</strong>
+          ${escapeHTML(member.username || "—")}
+        </p>
+
+        <p><strong>Class:</strong>
+          ${escapeHTML(member.class_name || "—")}
+        </p>
+
+        <p><strong>Section:</strong>
+          ${escapeHTML(member.section || "—")}
+        </p>
+
+        <p><strong>House:</strong>
+          ${escapeHTML(member.house || "Not assigned")}
+        </p>
+      </article>
+    `).join("") || "<p>No students have joined this club yet.</p>";
+
+  } catch (error) {
+    console.error("Club members loading error:", error);
+    list.innerHTML =
+      "<p>Could not load club members. Please try again.</p>";
+  }
+}
+
+
+$("adminClubList")?.addEventListener("click", event => {
+  const button = event.target.closest("[data-admin-view-members]");
+  if (!button) return;
+
+  viewAdminClubMembers(button.dataset.adminViewMembers);
+});
+
+
+$("adminBackToClubs")?.addEventListener("click", () => {
+  $("adminClubMembersSection").classList.add("hidden");
+});
+
 // RENDER ALL
 
 function renderAll() {
@@ -2648,17 +3693,22 @@ function renderAll() {
   renderLost();
   renderAnnouncements();
   renderEvents();
+  renderDashboardUpcomingEvents();
   renderAccounts();
   renderTimetable();
 
-  renderClubCounts();
+  renderClubs();
   populateClubSelectors();
+  renderAdminClubManagement();
   renderAchievements();
   populateAchievementStudents();
   // EVENT REGISTRATIONS
   renderMyEventRegistrations();
   renderAdminEventRegistrations();
   renderStudentDigitalID();
+    if (currentUser?.role === "admin") {
+    loadAdminAttendanceStudents();
+  }
 }
 
 // SAFE TEXT DISPLAY
@@ -3547,16 +4597,58 @@ document.addEventListener("click", function(event) {
 }, true);
 
 console.log("SYNORA Learning Resources + 80 quizzes loaded successfully.");
+
+
 // =====================================
 // SYNORA ACHIEVEMENTS MODULE
+// SUPABASE CONNECTED
 // =====================================
 
-function populateAchievementStudents() {
-  // Student name will be entered manually.
+achievements = [];
+
+
+// LOAD ACHIEVEMENTS FROM DATABASE
+async function loadAchievements() {
+  try {
+    const token = localStorage.getItem("synora_access_token");
+
+    const response = await fetch(`${API_BASE_URL}/api/achievements`, {
+      headers: {
+        "Authorization": `Bearer ${token}`
+      }
+    });
+
+    const result = await response.json();
+
+    if (!response.ok) {
+      throw new Error(result.error || "Could not load achievements.");
+    }
+
+    achievements = (result.achievements || []).map(item => ({
+      id: item.id,
+      studentName: item.student_name || "",
+      title: item.title || "",
+      category: item.category || "",
+      date: item.achievement_date || "",
+      description: item.description || ""
+    }));
+
+    renderAchievements();
+
+  } catch (error) {
+    console.error("Achievements loading error:", error);
+    showMessage("achievementMessage", error.message);
+  }
 }
 
 
-// Render achievements
+// STUDENT DROPDOWN
+function populateAchievementStudents() {
+  // Student name is entered manually.
+}
+
+
+// RENDER ACHIEVEMENTS
 function renderAchievements() {
   const studentList = $("achievementList");
   const adminList = $("adminAchievementList");
@@ -3568,40 +4660,31 @@ function renderAchievements() {
 
   if (!currentUser) return;
 
-  // Student's own achievements
-  const myAchievements = achievements.filter(
-  item => item.studentName.trim().toLowerCase() ===
-          currentUser.name.trim().toLowerCase()
-);
+  // STUDENT VIEW
+  if (currentUser.role === "student") {
+    const myAchievements = achievements.filter(item =>
+      item.studentName.trim().toLowerCase() ===
+      (currentUser.name || "").trim().toLowerCase()
+    );
 
-  if (myAchievements.length === 0) {
-    studentList.innerHTML =
-      "<p>No achievements added yet. Keep working hard!</p>";
-  } else {
-    myAchievements.forEach(item => {
-      studentList.innerHTML += `
-        <div class="content-card">
-          <h3>🏆 ${synoraEscape(item.title)}</h3>
-          <p><strong>Category:</strong> ${synoraEscape(item.category)}</p>
-          <p><strong>Date:</strong> ${synoraEscape(item.date)}</p>
-          <p>${synoraEscape(item.description)}</p>
-        </div>
-      `;
-    });
+    studentList.innerHTML = myAchievements.map(item => `
+      <div class="content-card">
+        <h3>🏆 ${synoraEscape(item.title)}</h3>
+        <p><strong>Category:</strong> ${synoraEscape(item.category)}</p>
+        <p><strong>Date:</strong> ${synoraEscape(item.date)}</p>
+        <p>${synoraEscape(item.description)}</p>
+      </div>
+    `).join("") || "<p>No achievements added yet. Keep working hard!</p>";
   }
 
-  // Admin sees all achievements
-  if (currentUser.role === "admin") {
-    if (achievements.length === 0) {
-      adminList.innerHTML = "<p>No achievements available.</p>";
-      return;
-    }
 
+  // ADMIN VIEW
+  if (currentUser.role === "admin") {
     adminList.innerHTML = achievements.map(item => `
       <div class="content-card">
         <h3>🏆 ${synoraEscape(item.title)}</h3>
+
         <p><strong>Student:</strong> ${synoraEscape(item.studentName)}</p>
-        <p><strong>Username:</strong> ${synoraEscape(item.username)}</p>
         <p><strong>Category:</strong> ${synoraEscape(item.category)}</p>
         <p><strong>Date:</strong> ${synoraEscape(item.date)}</p>
         <p>${synoraEscape(item.description)}</p>
@@ -3609,72 +4692,125 @@ function renderAchievements() {
         <button
           type="button"
           class="delete-achievement-btn"
-          data-id="${item.id}"
-        >
+          data-id="${item.id}">
           Delete Achievement
         </button>
       </div>
-    `).join("");
+    `).join("") || "<p>No achievements available.</p>";
   }
 }
 
 
-// Add achievement
+// ADD ACHIEVEMENT
 if ($("achievementForm")) {
-  $("achievementForm").addEventListener("submit", function(event) {
+  $("achievementForm").addEventListener("submit", async event => {
     event.preventDefault();
 
     if (!currentUser || currentUser.role !== "admin") return;
 
     const studentName = $("achievementStudent").value.trim();
+    const title = $("achievementTitle").value.trim();
+    const category = $("achievementCategory").value;
+    const date = $("achievementDate").value;
+    const description = $("achievementDescription").value.trim();
 
-if (!studentName) {
-  $("achievementMessage").textContent = "Please enter student name.";
-  return;
-}
+    if (!studentName || !title || !category) {
+      showMessage("achievementMessage", "Please fill in all required fields.");
+      return;
+    }
 
-    const newAchievement = {
-      id: Date.now(),
-      username: "",
-studentName: studentName,
-      title: $("achievementTitle").value.trim(),
-      category: $("achievementCategory").value,
-      date: $("achievementDate").value,
-      description: $("achievementDescription").value.trim()
-    };
+    const button = $("achievementForm").querySelector('[type="submit"]');
+    button.disabled = true;
 
-    achievements.push(newAchievement);
+    showMessage("achievementMessage", "Saving achievement...");
 
-    saveData(STORAGE.achievements, achievements);
+    try {
+      const token = localStorage.getItem("synora_access_token");
 
-    $("achievementMessage").textContent =
-      "Achievement added successfully!";
+      const response = await fetch(`${API_BASE_URL}/api/achievements`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${token}`
+        },
+        body: JSON.stringify({
+          student_name: studentName,
+          title,
+          category,
+          achievement_date: date || null,
+          description
+        })
+      });
 
-    $("achievementForm").reset();
+      const result = await response.json();
 
-    renderAchievements();
-    renderDashboard();
+      if (!response.ok) {
+        throw new Error(result.error || "Could not add achievement.");
+      }
+
+      $("achievementForm").reset();
+
+      await loadAchievements();
+
+      showMessage(
+        "achievementMessage",
+        "Achievement added successfully!",
+        true
+      );
+
+      renderDashboard();
+
+    } catch (error) {
+      console.error("Add achievement error:", error);
+      showMessage("achievementMessage", error.message);
+
+    } finally {
+      button.disabled = false;
+    }
   });
 }
 
 
-// Delete achievement
+// DELETE ACHIEVEMENT
 if ($("adminAchievementList")) {
-  $("adminAchievementList").addEventListener("click", function(event) {
+  $("adminAchievementList").addEventListener("click", async event => {
     const button = event.target.closest(".delete-achievement-btn");
 
     if (!button || !currentUser || currentUser.role !== "admin") return;
 
-    const id = Number(button.dataset.id);
+    if (!confirm("Are you sure you want to delete this achievement?")) {
+      return;
+    }
 
-    achievements = achievements.filter(
-      item => item.id !== id
-    );
+    button.disabled = true;
 
-    saveData(STORAGE.achievements, achievements);
+    try {
+      const token = localStorage.getItem("synora_access_token");
 
-    renderAchievements();
-    renderDashboard();
+      const response = await fetch(
+        `${API_BASE_URL}/api/achievements/${button.dataset.id}`,
+        {
+          method: "DELETE",
+          headers: {
+            "Authorization": `Bearer ${token}`
+          }
+        }
+      );
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(result.error || "Could not delete achievement.");
+      }
+
+      await loadAchievements();
+      renderDashboard();
+
+    } catch (error) {
+      console.error("Delete achievement error:", error);
+      alert(error.message);
+      button.disabled = false;
+    }
   });
 }
 

@@ -2193,6 +2193,297 @@ def get_my_event_registrations():
 
 
 # ==========================================
+# ATTENDANCE SYSTEM - SUPABASE API
+# ==========================================
+
+# ADMIN: GET STUDENTS OF A CLASS/SECTION
+@app.route("/api/attendance/students", methods=["GET"])
+def get_attendance_students():
+    user, error = get_authenticated_user()
+
+    if error:
+        return jsonify({"error": error}), 401
+
+    try:
+        profile = require_admin(user)
+
+        if not profile:
+            return jsonify({"error": "Admin access required."}), 403
+
+        class_name = request.args.get("class_name", "9").strip()
+        section = request.args.get("section", "E").strip()
+        attendance_date = request.args.get("date", "").strip()
+
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", attendance_date):
+            return jsonify({"error": "A valid attendance date is required."}), 400
+
+        students_result = (
+            supabase_admin.table("profiles")
+            .select("id, username, full_name, class_name, section, roll_number, house")
+            .eq("role", "student")
+            .eq("class_name", class_name)
+            .eq("section", section)
+            .execute()
+        )
+
+        attendance_result = (
+            supabase_admin.table("attendance")
+            .select("student_id, status")
+            .eq("class_name", class_name)
+            .eq("section", section)
+            .eq("attendance_date", attendance_date)
+            .execute()
+        )
+
+        attendance_map = {
+            str(item["student_id"]): item["status"]
+            for item in attendance_result.data or []
+        }
+
+        students = []
+
+        for student in students_result.data or []:
+            student_id = str(student["id"])
+
+            students.append({
+                "id": student_id,
+                "username": student.get("username"),
+                "student_name": student.get("full_name"),
+                "class_name": student.get("class_name"),
+                "section": student.get("section"),
+                "roll_number": student.get("roll_number"),
+                "house": student.get("house"),
+                "status": attendance_map.get(student_id)
+            })
+
+        students.sort(
+            key=lambda item: (
+                int(item["roll_number"])
+                if str(item.get("roll_number", "")).isdigit()
+                else 9999
+            )
+        )
+
+        return jsonify({
+            "success": True,
+            "students": students
+        }), 200
+
+    except Exception:
+        traceback.print_exc()
+        return jsonify({"error": "Could not load attendance students."}), 500
+
+
+# ADMIN: MARK OR UPDATE ATTENDANCE
+@app.route("/api/attendance/mark", methods=["POST"])
+def mark_attendance():
+    user, error = get_authenticated_user()
+
+    if error:
+        return jsonify({"error": error}), 401
+
+    try:
+        profile = require_admin(user)
+
+        if not profile:
+            return jsonify({"error": "Admin access required."}), 403
+
+        data = get_json()
+
+        attendance_date = str(data.get("attendance_date", "")).strip()
+        class_name = str(data.get("class_name", "9")).strip()
+        section = str(data.get("section", "E")).strip()
+        attendance_list = data.get("attendance")
+
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", attendance_date):
+            return jsonify({"error": "Invalid attendance date."}), 400
+
+        if not isinstance(attendance_list, list) or not attendance_list:
+            return jsonify({"error": "No attendance records provided."}), 400
+
+        student_ids = [
+            str(item.get("student_id", ""))
+            for item in attendance_list
+            if isinstance(item, dict)
+        ]
+
+        if len(student_ids) != len(attendance_list):
+            return jsonify({"error": "Invalid attendance data."}), 400
+
+        if len(set(student_ids)) != len(student_ids):
+            return jsonify({"error": "Duplicate students in attendance list."}), 400
+
+        valid_students_result = (
+            supabase_admin.table("profiles")
+            .select("id, username, full_name")
+            .eq("role", "student")
+            .eq("class_name", class_name)
+            .eq("section", section)
+            .in_("id", student_ids)
+            .execute()
+        )
+
+        valid_students = {
+            str(student["id"]): student
+            for student in valid_students_result.data or []
+        }
+
+        if len(valid_students) != len(student_ids):
+            return jsonify({
+                "error": "Some students do not belong to the selected class and section."
+            }), 400
+
+        records = []
+
+        for item in attendance_list:
+            student_id = str(item.get("student_id", ""))
+            status = str(item.get("status", "")).strip().lower()
+
+            if status not in ["present", "absent"]:
+                return jsonify({"error": "Invalid attendance status."}), 400
+
+            student = valid_students[student_id]
+
+            records.append({
+                "student_id": student_id,
+                "username": student.get("username"),
+                "student_name": student.get("full_name"),
+                "class_name": class_name,
+                "section": section,
+                "attendance_date": attendance_date,
+                "status": status,
+                "marked_by": str(user.id)
+            })
+
+        result = (
+            supabase_admin.table("attendance")
+            .upsert(
+                records,
+                on_conflict="student_id,attendance_date"
+            )
+            .execute()
+        )
+
+        return jsonify({
+            "success": True,
+            "message": "Attendance saved successfully.",
+            "saved_count": len(result.data or [])
+        }), 200
+
+    except Exception:
+        traceback.print_exc()
+        return jsonify({"error": "Could not save attendance."}), 500
+
+
+# STUDENT: GET OWN ATTENDANCE
+@app.route("/api/attendance/my", methods=["GET"])
+def get_my_attendance():
+    user, error = get_authenticated_user()
+
+    if error:
+        return jsonify({"error": error}), 401
+
+    try:
+        profile = get_user_profile(user.id)
+
+        if not profile or profile.get("role") != "student":
+            return jsonify({"error": "Student access required."}), 403
+
+        result = (
+            supabase_admin.table("attendance")
+            .select("*")
+            .eq("student_id", str(user.id))
+            .order("attendance_date", desc=True)
+            .execute()
+        )
+
+        records = result.data or []
+
+        return jsonify({
+            "success": True,
+            "attendance": records
+        }), 200
+
+    except Exception:
+        traceback.print_exc()
+        return jsonify({"error": "Could not load your attendance."}), 500
+
+
+# STUDENT: GET ATTENDANCE SUMMARY FOR DASHBOARD
+@app.route("/api/attendance/summary", methods=["GET"])
+def get_attendance_summary():
+    user, error = get_authenticated_user()
+
+    if error:
+        return jsonify({"error": error}), 401
+
+    try:
+        profile = get_user_profile(user.id)
+
+        if not profile or profile.get("role") != "student":
+            return jsonify({"error": "Student access required."}), 403
+
+        result = (
+            supabase_admin.table("attendance")
+            .select("attendance_date, status")
+            .eq("student_id", str(user.id))
+            .execute()
+        )
+
+        records = result.data or []
+
+        present = sum(
+            1 for item in records if item.get("status") == "present"
+        )
+
+        absent = sum(
+            1 for item in records if item.get("status") == "absent"
+        )
+
+        total = present + absent
+        percentage = round((present / total) * 100, 1) if total else 0
+
+        monthly = {}
+
+        for item in records:
+            month = str(item.get("attendance_date", ""))[:7]
+
+            if not month:
+                continue
+
+            if month not in monthly:
+                monthly[month] = {"present": 0, "absent": 0}
+
+            status = item.get("status")
+
+            if status in ["present", "absent"]:
+                monthly[month][status] += 1
+
+        monthly_data = [
+            {
+                "month": month,
+                "present": values["present"],
+                "absent": values["absent"]
+            }
+            for month, values in sorted(monthly.items())
+        ]
+
+        return jsonify({
+            "success": True,
+            "summary": {
+                "present": present,
+                "absent": absent,
+                "total": total,
+                "percentage": percentage
+            },
+            "monthly": monthly_data
+        }), 200
+
+    except Exception:
+        traceback.print_exc()
+        return jsonify({"error": "Could not calculate attendance summary."}), 500
+
+# ==========================================
 # START SERVER
 # ==========================================
 
